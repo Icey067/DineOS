@@ -30,6 +30,12 @@ Outside the restaurant's opening hours a new order returns 409 and nothing is cr
 
 `restaurant.isOpen` in `GET /api/customer/menu` and `dining.restaurant.isOpen` in `GET /api/customer/context` report the same state. `canOrder` only says whether the diner has an active table session.
 
+### Kitchen ticket printing
+
+Use `GET /api/kitchen/orders/[orderId]/print` for a preview. Include `stationTicketId` for routed orders. The response contains only kitchen details and a `printed` flag. The preview does not create an audit event.
+
+Send `POST` to the same path with a fresh UUID for each deliberate request. Use null for a legacy order's station ticket and null for the first print's reason. For a reprint, choose `LOST`, `UNREADABLE` or `DAMAGED`. Retry an uncertain request with the original UUID and identical fields. A competing first print returns 409. The server checks access again before returning the ticket.
+
 ### Kitchen queue and floor overview
 
 `GET /api/kitchen/orders?view=active` reads up to 100 orders by creation time, oldest first. History reads up to 60 by update time, newest first. Both break ties by ascending order ID.
