@@ -39,7 +39,7 @@ const request = (stationTicketId: string | null = null, reprintReason: string | 
 
 beforeAll(async () => {
   await setupSchema(db);
-  for (const file of ['00022_preparation_station_routing.sql', '00035_kitchen_ticket_printing.sql']) {
+  for (const file of ['00022_preparation_station_routing.sql', '00046_kitchen_ticket_printing.sql']) {
     await db.exec(readFileSync('supabase/migrations/' + file, 'utf8'));
   }
   fx = await seed(db);

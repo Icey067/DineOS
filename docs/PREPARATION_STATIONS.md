@@ -27,7 +27,7 @@ Individual dish cancellation requires an adjustment to customer billing/refunds 
 
 ## Ticket printing
 
-Apply `00035_kitchen_ticket_printing.sql` after station routing and before deploying the kitchen board. No backfill is needed. Staff can preview a ticket, print it, or reopen it to request a reprint with a reason. Each station ticket has its own print history. Legacy orders use the order ID.
+Apply `00046_kitchen_ticket_printing.sql` after station routing and before deploying the kitchen board. No backfill is needed. Staff can preview a ticket, print it, or reopen it to request a reprint with a reason. Each station ticket has its own print history. Legacy orders use the order ID.
 
 The service-role RPC checks the active membership and assigned station on each request. It locks the parent order to serialize prints and records the actor, order, timestamp and reason in `staff_audit_logs`. A retry using the same request ID does not add another event. The log records requests because a browser cannot confirm physical delivery. The owner can filter the audit log by `KITCHEN_TICKET_PRINT` or `KITCHEN_TICKET_REPRINT`.
 
