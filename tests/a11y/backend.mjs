@@ -4,23 +4,24 @@ import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 
 const restaurant = { id: 'test-restaurant', slug: 'test-restaurant', name: 'Test Restaurant', is_active: true };
-const roles = ['OWNER', 'WAITER', 'KITCHEN'];
+const second = { ...restaurant, id: 'second-restaurant', slug: 'second', name: 'Second Restaurant' };
+const roles = ['OWNER', 'WAITER', 'KITCHEN', 'MANAGER', 'SECOND_WAITER'];
 const tables = {
   staff_pin_sessions: roles.map((role) => ({
     id: role,
     member_id: role,
-    restaurant_id: restaurant.id,
+    restaurant_id: role === 'SECOND_WAITER' ? second.id : restaurant.id,
     token_hash: createHash('sha256').update(role).digest('hex'),
   })),
   restaurant_members: roles.map((role) => ({
     id: role,
-    restaurant_id: restaurant.id,
+    restaurant_id: role === 'SECOND_WAITER' ? second.id : restaurant.id,
     user_id: 'test-user',
-    role,
+    role: role === 'SECOND_WAITER' ? 'WAITER' : role,
     status: 'ACTIVE',
     permissions: [],
   })),
-  restaurants: [restaurant],
+  restaurants: [restaurant, second],
   profiles: [{ id: 'test-user', full_name: 'Test Staff', email: 'staff@example.test' }],
 };
 

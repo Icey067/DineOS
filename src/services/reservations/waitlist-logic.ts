@@ -18,6 +18,7 @@ export interface SeatingTable {
   id: string;
   capacity: number;
   isActive: boolean;
+  availabilityStatus?: 'IN_SERVICE' | 'OUT_OF_SERVICE' | null;
 }
 
 export type WaitEstimate =
@@ -59,7 +60,9 @@ export function estimateWaitRange(input: {
   occupiedTableIds: ReadonlySet<string>;
   historicalSessions: readonly SeatingDurationSample[];
 }): WaitEstimate {
-  const suitable = input.tables.filter(t => t.isActive && t.capacity >= input.partySize);
+  const suitable = input.tables.filter(
+    t => t.isActive && (t.availabilityStatus ?? 'IN_SERVICE') === 'IN_SERVICE' && t.capacity >= input.partySize
+  );
   if (!suitable.length) return { status: 'NO_COMPATIBLE_TABLE', sampleSize: 0 };
   const suitableIds = new Set(suitable.map(t => t.id));
   const durations = input.historicalSessions

@@ -32,6 +32,8 @@ const STRING_KEYS = new Set([
   'previousStatus',
   'previousState',
   'releaseReason',
+  'previousRole',
+  'targetMemberId',
 ]);
 
 const NUMBER_KEYS = new Set([
@@ -48,6 +50,8 @@ const NUMBER_KEYS = new Set([
   'globalUsageLimit',
   'perCustomerUsageLimit',
   'minimumSubtotalPaise',
+  'permissionsVersion',
+  'previousVersion',
 ]);
 
 const BOOLEAN_KEYS = new Set(['isAvailable', 'isActive']);
@@ -121,7 +125,7 @@ export function sanitizeAuditLogMetadata(metadata: unknown): Record<string, unkn
   for (const [key, value] of Object.entries(metadata as Record<string, unknown>)) {
     if (SENSITIVE_KEYS.has(key)) continue;
 
-    if (key === 'permissions') {
+    if (key === 'permissions' || key === 'previousPermissions') {
       if (!Array.isArray(value) || value.length > MAX_PERMISSIONS) continue;
       const valid = value.every(
         (item) =>

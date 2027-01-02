@@ -1187,7 +1187,7 @@ export async function getFloorOverview(restaurantId: string) {
       await db
         .from('restaurant_tables')
         .select(
-          'id, restaurant_id, table_number, section, capacity, is_active, assigned_waiter_id, created_at, updated_at'
+          'id, restaurant_id, table_number, section, capacity, is_active, assigned_waiter_id, availability_status, out_of_service_reason, availability_changed_at, created_at, updated_at'
         )
         .eq('restaurant_id', restaurantId)
         .order('table_number', { ascending: true })
@@ -1202,6 +1202,9 @@ export async function getFloorOverview(restaurantId: string) {
               | 'capacity'
               | 'is_active'
               | 'assigned_waiter_id'
+              | 'availability_status'
+              | 'out_of_service_reason'
+              | 'availability_changed_at'
               | 'created_at'
               | 'updated_at'
             >
@@ -1230,6 +1233,9 @@ export async function getFloorOverview(restaurantId: string) {
     capacity: Number(row.capacity),
     isActive: row.is_active,
     assignedWaiterId: row.assigned_waiter_id,
+    availabilityStatus: row.availability_status ?? 'IN_SERVICE',
+    outOfServiceReason: row.out_of_service_reason ?? null,
+    availabilityChangedAt: row.availability_changed_at ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }));

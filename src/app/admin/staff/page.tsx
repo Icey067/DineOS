@@ -2,6 +2,11 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { Copy, KeyRound, Pencil, Plus, ShieldOff, Trash2, UserCheck, UserPlus } from 'lucide-react';
+import {
+  PermissionMatrixPanel,
+  type PermissionMatrixData,
+  type RolePermissionAuditEntry,
+} from '@/components/admin/PermissionMatrixPanel';
 import { Badge, Button, Card, EmptyState, Input, Modal, Select, Spinner } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/Toast';
 import { formatDateTime } from '@/lib/utils';
@@ -14,6 +19,10 @@ interface StaffMemberRow {
   phone: string | null;
   role: 'OWNER' | 'MANAGER' | 'WAITER' | 'KITCHEN' | 'CUSTOMER';
   status: 'INVITED' | 'ACTIVE' | 'SUSPENDED' | 'REVOKED';
+  permissions: string[];
+  effectivePermissions?: string[];
+  permissionsVersion?: number;
+  isSystemRole?: boolean;
   department: string | null;
   assignedSection: string | null;
   hasPin: boolean;
@@ -36,6 +45,9 @@ export default function AdminStaffPage() {
   const [loading, setLoading] = useState(true);
   const [members, setMembers] = useState<StaffMemberRow[]>([]);
   const [invitations, setInvitations] = useState<InvitationRow[]>([]);
+  const [currentMemberId, setCurrentMemberId] = useState<string | null>(null);
+  const [matrix, setMatrix] = useState<PermissionMatrixData | null>(null);
+  const [permissionHistory, setPermissionHistory] = useState<RolePermissionAuditEntry[]>([]);
 
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteForm, setInviteForm] = useState({
@@ -58,16 +70,29 @@ export default function AdminStaffPage() {
     role: 'WAITER',
     department: '',
     assignedSection: '',
+    permissions: [] as string[],
   });
   const [revokeTarget, setRevokeTarget] = useState<StaffMemberRow | null>(null);
 
   const loadStaff = useCallback(async () => {
     try {
-      const res = await fetch('/api/staff');
-      const json = await res.json();
-      if (res.ok) {
-        setMembers(json.members || []);
-        setInvitations(json.invitations || []);
+      const [staffRes, matrixRes, historyRes] = await Promise.all([
+        fetch('/api/staff', { cache: 'no-store' }),
+        fetch('/api/staff/permissions', { cache: 'no-store' }),
+        fetch('/api/staff/permissions/history', { cache: 'no-store' }),
+      ]);
+      const staffJson = await staffRes.json();
+      if (staffRes.ok) {
+        setMembers(staffJson.members || []);
+        setInvitations(staffJson.invitations || []);
+        setCurrentMemberId(staffJson.currentMemberId ?? null);
+      }
+      if (matrixRes.ok) {
+        setMatrix(await matrixRes.json());
+      }
+      if (historyRes.ok) {
+        const histJson = await historyRes.json();
+        setPermissionHistory(histJson.history || []);
       }
     } finally {
       setLoading(false);
@@ -75,7 +100,8 @@ export default function AdminStaffPage() {
   }, []);
 
   useEffect(() => {
-    loadStaff();
+    const timer = setTimeout(() => void loadStaff(), 0);
+    return () => clearTimeout(timer);
   }, [loadStaff]);
 
   const handleCreateInvite = async (e: React.FormEvent) => {
@@ -129,6 +155,7 @@ export default function AdminStaffPage() {
       role: member.role,
       department: member.department || '',
       assignedSection: member.assignedSection || '',
+      permissions: [...(member.permissions || [])],
     });
   };
 
@@ -137,14 +164,16 @@ export default function AdminStaffPage() {
     if (!editTarget) return;
     setSubmitting(true);
     try {
+      const isSelf = editTarget.id === currentMemberId;
       const res = await fetch(`/api/staff/${editTarget.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           fullName: editForm.fullName.trim(),
-          role: editForm.role,
+          ...(isSelf ? {} : { role: editForm.role, permissions: editForm.role === 'OWNER' ? [] : editForm.permissions }),
           department: editForm.department.trim() || null,
           assignedSection: editForm.assignedSection.trim() || null,
+          ...(editTarget.permissionsVersion ? { expectedVersion: editTarget.permissionsVersion } : {}),
         }),
       });
       const json = await res.json();
@@ -250,7 +279,19 @@ export default function AdminStaffPage() {
                       <p className="text-xs text-[#737373]">{m.email || m.phone}</p>
                     </td>
                     <td className="px-5 py-3.5">
-                      <Badge tone="neutral">{m.role}</Badge>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge tone={m.isSystemRole ? 'accent' : 'neutral'}>{m.role}</Badge>
+                        {typeof m.permissionsVersion === 'number' && (
+                          <span className="font-mono text-[10px] text-[#737373]">
+                            v{m.permissionsVersion}
+                          </span>
+                        )}
+                      </div>
+                      {m.permissions?.length > 0 && !m.isSystemRole && (
+                        <p className="mt-0.5 text-[11px] text-[#737373]">
+                          +{m.permissions.length} override{m.permissions.length === 1 ? '' : 's'}
+                        </p>
+                      )}
                     </td>
                     <td className="px-5 py-3.5 text-xs text-[#525252]">
                       {[m.department, m.assignedSection].filter(Boolean).join(' · ') || '—'}
@@ -399,6 +440,8 @@ export default function AdminStaffPage() {
         )}
       </Card>
 
+      <PermissionMatrixPanel matrix={matrix} history={permissionHistory} />
+
       <Modal
         isOpen={inviteOpen}
         onClose={() => setInviteOpen(false)}
@@ -455,10 +498,14 @@ export default function AdminStaffPage() {
               value={inviteForm.role}
               onChange={(e) => setInviteForm({ ...inviteForm, role: e.target.value })}
             >
-              <option value="WAITER">Floor staff / Waiter</option>
-              <option value="KITCHEN">Kitchen staff</option>
-              <option value="MANAGER">Manager (Owner only)</option>
-              <option value="OWNER">Co-Owner (Owner only)</option>
+              {(matrix?.assignableRoles ?? ['WAITER', 'KITCHEN']).map((roleKey) => {
+                const roleMeta = matrix?.roles.find((r) => r.role === roleKey);
+                return (
+                  <option key={roleKey} value={roleKey}>
+                    {roleMeta?.label ?? roleKey}
+                  </option>
+                );
+              })}
             </Select>
             <div className="grid gap-3 sm:grid-cols-2">
               <Input
@@ -528,16 +575,94 @@ export default function AdminStaffPage() {
             value={editForm.fullName}
             onChange={(e) => setEditForm({ ...editForm, fullName: e.target.value })}
           />
-          <Select
-            label="Role"
-            value={editForm.role}
-            onChange={(e) => setEditForm({ ...editForm, role: e.target.value })}
-          >
-            <option value="WAITER">Floor staff / Waiter</option>
-            <option value="KITCHEN">Kitchen staff</option>
-            <option value="MANAGER">Manager (Owner only)</option>
-            <option value="OWNER">Co-Owner (Owner only)</option>
-          </Select>
+          {editTarget && editTarget.id === currentMemberId ? (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              Your own role ({editTarget.role}) and permission overrides cannot be changed from this screen.
+            </div>
+          ) : (
+            <>
+              <Select
+                label="Role"
+                value={editForm.role}
+                onChange={(e) =>
+                  setEditForm({
+                    ...editForm,
+                    role: e.target.value,
+                    permissions: e.target.value === 'OWNER' ? [] : editForm.permissions,
+                  })
+                }
+              >
+                {Array.from(
+                  new Set([
+                    ...(editTarget ? [editTarget.role] : []),
+                    ...(matrix?.assignableRoles ?? ['WAITER', 'KITCHEN']),
+                  ])
+                ).map((roleKey) => {
+                  const roleMeta = matrix?.roles.find((r) => r.role === roleKey);
+                  return (
+                    <option key={roleKey} value={roleKey}>
+                      {roleMeta?.label ?? roleKey}
+                    </option>
+                  );
+                })}
+              </Select>
+              {(() => {
+                const selectedRoleMeta = matrix?.roles.find((r) => r.role === editForm.role);
+                if (!selectedRoleMeta || selectedRoleMeta.isSystemRole) {
+                  return (
+                    <p className="text-xs text-[#737373]">
+                      Fixed system role: carries full default access and does not accept partial overrides.
+                    </p>
+                  );
+                }
+                const overrideOptions = selectedRoleMeta.assignableOverrides;
+                if (overrideOptions.length === 0) return null;
+                return (
+                  <div className="space-y-2 rounded-lg border border-[#171717]/10 p-3">
+                    <p className="text-xs font-medium text-[#171717]">
+                      Explicit permission overrides
+                    </p>
+                    <p className="text-[11px] text-[#737373]">
+                      Role defaults are inherited automatically. Select only extra permissions within your authority.
+                    </p>
+                    <div className="max-h-44 space-y-1.5 overflow-y-auto pt-1">
+                      {overrideOptions.map((permKey) => {
+                        const permMeta = matrix?.permissions.find((p) => p.key === permKey);
+                        const checked = editForm.permissions.includes(permKey);
+                        return (
+                          <label key={permKey} className="flex items-start gap-2 text-xs text-[#525252]">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) =>
+                                setEditForm((prev) => ({
+                                  ...prev,
+                                  permissions: e.target.checked
+                                    ? [...prev.permissions, permKey]
+                                    : prev.permissions.filter((p) => p !== permKey),
+                                }))
+                              }
+                              className="mt-0.5 h-3.5 w-3.5 accent-[#c2410c]"
+                            />
+                            <span>
+                              <span className="font-medium text-[#171717]">
+                                {permMeta?.label ?? permKey}
+                              </span>
+                              {permMeta?.description && (
+                                <span className="block text-[11px] text-[#737373]">
+                                  {permMeta.description}
+                                </span>
+                              )}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
+            </>
+          )}
           <div className="grid gap-3 sm:grid-cols-2">
             <Input
               label="Department"

@@ -235,3 +235,14 @@ export const api: Record<string, unknown> = {
   },
   '/api/admin/menu': { categories, items },
 };
+
+export const handover = {
+  timezone: 'Asia/Kolkata',
+  shifts: [{ id: 'morning', startsAt: '2026-01-01T02:30:00Z', endsAt: '2026-01-01T10:30:00Z' }],
+  hasMore: false,
+  notes: [{
+    id: 'supply', content: 'Only two cartons of oat milk left. The replacement order arrives at 5 pm.',
+    area: 'INVENTORY', status: 'ACKNOWLEDGED', author: 'Dev Patel', createdAt: '2026-01-01T08:30:00Z',
+    acknowledgedBy: 'Asha Rao', acknowledgedAt: EARLIER, shiftStart: null, resolvedBy: null, resolvedAt: null,
+  }],
+};

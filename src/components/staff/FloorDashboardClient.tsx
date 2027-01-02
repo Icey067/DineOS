@@ -76,6 +76,9 @@ interface FloorTable {
   section: string | null;
   capacity: number;
   isActive: boolean;
+  availabilityStatus?: 'IN_SERVICE' | 'OUT_OF_SERVICE';
+  outOfServiceReason?: string | null;
+  availabilityChangedAt?: string | null;
   activeSession: {
     id: string;
     openedAt: string;
@@ -339,7 +342,13 @@ export function FloorDashboardClient({
   );
 
   const freeActiveTables = useMemo(
-    () => data.tables.filter((t) => t.isActive && !t.activeSession),
+    () =>
+      data.tables.filter(
+        (t) =>
+          t.isActive &&
+          (t.availabilityStatus ?? 'IN_SERVICE') === 'IN_SERVICE' &&
+          !t.activeSession
+      ),
     [data.tables]
   );
 
@@ -656,6 +665,8 @@ export function FloorDashboardClient({
                         </div>
                         {!table.isActive ? (
                           <Badge tone="red">Inactive</Badge>
+                        ) : (table.availabilityStatus ?? 'IN_SERVICE') === 'OUT_OF_SERVICE' ? (
+                          <Badge tone="amber">Out of service</Badge>
                         ) : sess ? (
                           <Badge tone="accent">Occupied</Badge>
                         ) : (
@@ -712,6 +723,16 @@ export function FloorDashboardClient({
                                 : 'Settled'}
                             </span>
                           </div>
+                        </div>
+                      ) : (table.availabilityStatus ?? 'IN_SERVICE') === 'OUT_OF_SERVICE' ? (
+                        <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                          <p className="font-medium">Out of service</p>
+                          {table.outOfServiceReason && (
+                            <p className="mt-1">{table.outOfServiceReason}</p>
+                          )}
+                          <p className="mt-1 text-amber-800">
+                            Do not seat guests or start a QR session at this table.
+                          </p>
                         </div>
                       ) : (
                         <p className="text-xs text-[#737373]">

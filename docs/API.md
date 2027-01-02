@@ -49,6 +49,9 @@ Successful responses usually use HTTP 200, with 201 for creation where shown. Er
 | Method and path | Purpose | Request | Success response | Access |
 |---|---|---|---|---|
 | `GET /api/staff/floor` | Load floor overview | — | tables, orders, alerts | Staff: OWNER, MANAGER, WAITER · ORDERS_VIEW |
+| `GET /api/staff/handovers` | List shift notes, newest first | page (1–10000), limit (1–50, default 20); managers may filter by status, area, from and to (inclusive local YYYY-MM-DD) | {notes, shifts, timezone, hasMore} | Staff: OWNER, MANAGER, WAITER, KITCHEN |
+| `POST /api/staff/handovers` | Leave a note with an optional own published shift | createHandover | {id, status: OPEN} (201) | Staff: OWNER, MANAGER, WAITER, KITCHEN |
+| `PATCH /api/staff/handovers/[noteId]` | Acknowledge an open note or resolve an acknowledged note | handoverAction | {id, status}, 409 for invalid transitions | Staff: OWNER, MANAGER |
 | `GET /api/staff/alerts` | List floor alerts | includeResolved=true optional | {alerts, currentActor, assignableStaff} | Staff: OWNER, MANAGER, WAITER · ALERTS_MANAGE |
 | `PATCH /api/staff/alerts/[alertId]` | Acknowledge, resolve, or assign alert | alertAction | {alert} | Staff: OWNER, MANAGER, WAITER · ALERTS_MANAGE |
 | `GET /api/staff/support-requests` | List order issue reports | view=open or resolved | {requests, currentUserId, canAssignOthers, assignableStaff} | Staff: OWNER, MANAGER, WAITER · ALERTS_MANAGE |
@@ -118,6 +121,7 @@ Successful responses usually use HTTP 200, with 201 for creation where shown. Er
 | `GET /api/tables` | List restaurant tables | — | tables, restaurantSlug | Staff: OWNER, MANAGER, WAITER |
 | `POST /api/tables` | Create table | createTable | {table} (201) | Staff: OWNER, MANAGER · TABLES_MANAGE |
 | `PATCH /api/tables/[tableId]` | Update table | updateTable | {table} | Staff: OWNER, MANAGER · TABLES_MANAGE |
+| `POST /api/tables/[tableId]/availability` | Mark table out of service with a required reason, or return it to service | {status, reason?} | {table} | Staff: OWNER, MANAGER, WAITER · TABLES_MANAGE |
 | `POST /api/tables/[tableId]/regenerate-qr` | Regenerate table QR | tableId | {table} | Staff: OWNER, MANAGER · QR_MANAGE |
 | `POST /api/tables/[tableId]/revoke-qr` | Revoke table QR | tableId | {table} | Staff: OWNER, MANAGER · QR_MANAGE |
 | `GET /api/tables/[tableId]/qr` | Download table QR | format=svg or png (default png) | SVG or PNG file | Staff: OWNER, MANAGER · QR_MANAGE |
@@ -150,12 +154,14 @@ Named request schemas below correspond to exports in [schemas.ts](../src/lib/val
 - **confirmCashPayment** — `{ collectedAmountPaise?: integer (> 0); notes?: string […–300] }`
 - **createBillSplit** — `{ splitType: EQUAL / ITEM_BASED / CUSTOM; participants: array of { participantName: string [1–80]; amountDuePaise?: integer (> 0); items?: array of { orderItemId: uuid; quantityAllocated: number (> 0) } } [2–20 items] }`
 - **createGame** — `{ gameType: TIC_TAC_TOE / TRIVIA / ROCK_PAPER_SCISSORS / CONNECT_FOUR; mode?: SAME_TABLE / CROSS_TABLE = "SAME_TABLE"; invitedTableId?: uuid; displayName?: string [1–40] }`
+- **createHandover** — `{ content: string [1–1000]; area?: GENERAL / FLOOR / KITCHEN / INVENTORY = "GENERAL"; shiftId?: uuid }`
 - **createIngredient** — `{ name: string [2–100]; sku?: string […–40] or ; unit: string [1–20]; costPerUnitPaise?: integer [0–9007199254740991] = 0; supplier?: string […–120] or ; initialQuantity?: number [0–…] = 0; lowStockThreshold?: number [0–…] = 0 }`
 - **createRazorpayOrder** — `{ orderId: uuid; splitParticipantId?: uuid }`
 - **createSupportRequest** — `{ category: MISSING_ITEM / INCORRECT_ITEM / DELAY / PAYMENT / OTHER; description: string [1–500]; idempotencyKey: string [8–128] }`
 - **createTable** — `{ tableNumber: string [1–24]; section?: string […–60] = "Main"; capacity?: integer [1–40] = 4 }`
 - **customerProfileUpdate** — `{ fullName: string [2–120]; phone?: string [7–25] or  }`
 - **customerRequest** — `{ type: CALL_WAITER / BILL_REQUEST; note?: string […–240] }`
+- **handoverAction** — `{ action: ACKNOWLEDGE / RESOLVE }`
 - **kitchenTicketPrint** — `{ stationTicketId: uuid or null; requestId: uuid; reprintReason: LOST / UNREADABLE / DAMAGED or null }`
 - **menuCategory** — `{ name: string [2–80]; description?: string […–240] or ; displayOrder?: integer [0–9007199254740991] = 0; isActive?: boolean = true }`
 - **menuItem** — `{ categoryId: uuid; name: string [2–120]; description?: string […–500] or ; pricePaise: integer [0–9007199254740991]; imageUrl?: uri or ; dietaryType?: VEG / NON_VEG / EGG / VEGAN = "VEG"; prepTimeMinutes?: integer [0–240] = 15; isAvailable?: boolean = true; isPopular?: boolean = false; isRecommended?: boolean = false; customizations?: array of { groupName: string [1–60]; optionType: VARIANT / ADDON; name: string [1–80]; priceDeltaPaise: integer [-9007199254740991–9007199254740991]; isRequired?: boolean = false; maxSelections?: integer [1–20] = 1; isAvailable?: boolean = true; displayOrder?: integer [0–9007199254740991] = 0 } }`

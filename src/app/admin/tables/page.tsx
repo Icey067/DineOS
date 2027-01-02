@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowRightLeft, Lock, Pencil, Plus, Power, PowerOff, Users } from 'lucide-react';
+import { ArrowRightLeft, Lock, Pencil, Plus, Power, PowerOff, Users, Wrench } from 'lucide-react';
 import { Badge, Button, Card, EmptyState, Input, Modal, Select, Spinner } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/Toast';
 import { formatINR } from '@/lib/utils';
@@ -13,6 +13,9 @@ interface TableRow {
   capacity: number;
   qrToken: string | null;
   qrRevokedAt?: string | null;
+  availabilityStatus?: 'IN_SERVICE' | 'OUT_OF_SERVICE';
+  outOfServiceReason?: string | null;
+  availabilityChangedAt?: string | null;
   isActive: boolean;
   activeSession: {
     id: string;
@@ -40,6 +43,9 @@ export default function AdminTablesPage() {
 
   const [editTarget, setEditTarget] = useState<TableRow | null>(null);
   const [editForm, setEditForm] = useState({ tableNumber: '', section: '', capacity: '4' });
+
+  const [availabilityTarget, setAvailabilityTarget] = useState<TableRow | null>(null);
+  const [availabilityReason, setAvailabilityReason] = useState('');
 
   const loadTables = useCallback(async () => {
     try {
@@ -132,6 +138,38 @@ export default function AdminTablesPage() {
     await loadTables();
   };
 
+  const handleSetAvailability = async (
+    table: TableRow,
+    status: 'IN_SERVICE' | 'OUT_OF_SERVICE',
+    reason?: string
+  ) => {
+    setSubmitting(true);
+    try {
+      const res = await fetch(`/api/tables/${table.id}/availability`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status, reason }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        toast({ title: json.error || 'Could not update table availability', kind: 'error' });
+        return;
+      }
+      toast({
+        title:
+          status === 'OUT_OF_SERVICE'
+            ? `Table ${table.tableNumber} is out of service`
+            : `Table ${table.tableNumber} is back in service`,
+        kind: 'success',
+      });
+      setAvailabilityTarget(null);
+      setAvailabilityReason('');
+      await loadTables();
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleCloseSession = async (sessionId: string) => {
     const res = await fetch(`/api/table-sessions/${sessionId}/close`, { method: 'POST' });
     const json = await res.json();
@@ -171,7 +209,9 @@ export default function AdminTablesPage() {
 
   if (loading) return <Spinner label="Loading floor tables..." />;
 
-  const freeActiveTables = tables.filter((t) => t.isActive && !t.activeSession);
+  const freeActiveTables = tables.filter(
+    (t) => t.isActive && (t.availabilityStatus ?? 'IN_SERVICE') === 'IN_SERVICE' && !t.activeSession
+  );
 
   return (
     <div className="space-y-6">
@@ -214,6 +254,8 @@ export default function AdminTablesPage() {
                       {(t.qrRevokedAt || !t.qrToken) && <Badge tone="red">QR revoked</Badge>}
                       {!t.isActive ? (
                         <Badge tone="red">Inactive</Badge>
+                      ) : (t.availabilityStatus ?? 'IN_SERVICE') === 'OUT_OF_SERVICE' ? (
+                        <Badge tone="amber">Out of service</Badge>
                       ) : active ? (
                         <Badge tone="accent">Active session</Badge>
                       ) : (
@@ -221,6 +263,18 @@ export default function AdminTablesPage() {
                       )}
                     </div>
                   </div>
+
+                  {(t.availabilityStatus ?? 'IN_SERVICE') === 'OUT_OF_SERVICE' && (
+                    <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                      <p className="font-medium">Out of service</p>
+                      {t.outOfServiceReason && <p className="mt-1">{t.outOfServiceReason}</p>}
+                      {t.availabilityChangedAt && (
+                        <p className="mt-1 text-amber-800">
+                          Since {new Date(t.availabilityChangedAt).toLocaleString()}
+                        </p>
+                      )}
+                    </div>
+                  )}
 
                   {active && (
                     <div className="rounded-lg border border-[#171717]/8 bg-[#fafafa] p-3 text-xs space-y-1.5">
@@ -258,6 +312,28 @@ export default function AdminTablesPage() {
                     <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
                     Edit
                   </Button>
+                  {(t.availabilityStatus ?? 'IN_SERVICE') === 'OUT_OF_SERVICE' ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleSetAvailability(t, 'IN_SERVICE')}
+                    >
+                      <Wrench className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      Return to service
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setAvailabilityTarget(t);
+                        setAvailabilityReason('');
+                      }}
+                    >
+                      <Wrench className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      Mark out of service
+                    </Button>
+                  )}
                   {active && (
                     <>
                       <Button
@@ -414,6 +490,48 @@ export default function AdminTablesPage() {
             </Button>
             <Button type="submit" loading={submitting}>
               Save table
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(availabilityTarget)}
+        onClose={() => setAvailabilityTarget(null)}
+        title={`Mark Table ${availabilityTarget?.tableNumber || ''} out of service`}
+        description={
+          availabilityTarget?.activeSession
+            ? 'This table has an active dining session. Close or transfer the session first; it will not be changed automatically.'
+            : 'New sessions, assignments and QR starts will be blocked until the table returns to service.'
+        }
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (availabilityTarget) {
+              handleSetAvailability(availabilityTarget, 'OUT_OF_SERVICE', availabilityReason.trim());
+            }
+          }}
+          className="space-y-4"
+        >
+          <Input
+            label="Reason"
+            required
+            maxLength={300}
+            value={availabilityReason}
+            onChange={(e) => setAvailabilityReason(e.target.value)}
+            placeholder="Cleaning, repair or operational issue"
+          />
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setAvailabilityTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              loading={submitting}
+              disabled={!availabilityReason.trim() || Boolean(availabilityTarget?.activeSession)}
+            >
+              Mark out of service
             </Button>
           </div>
         </form>

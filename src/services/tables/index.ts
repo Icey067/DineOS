@@ -14,7 +14,11 @@ import {
   mapTable,
   mapTableSession,
 } from '@/lib/supabase/mappers';
-import { createTableSchema, updateTableSchema } from '@/lib/validations/schemas';
+import {
+  createTableSchema,
+  setTableAvailabilitySchema,
+  updateTableSchema,
+} from '@/lib/validations/schemas';
 import { isRestaurantOpen } from '@/services/restaurants/opening-hours';
 import { stripPromoOnlyRulesForCustomer } from '@/services/orders/promo-codes';
 import type {
@@ -239,6 +243,35 @@ export async function updateTable(
   return mapTable(updatedRow);
 }
 
+export async function setTableAvailability(
+  actor: ActiveMembershipContext,
+  tableId: string,
+  rawInput: unknown,
+  ipAddress?: string | null
+) {
+  const parsed = setTableAvailabilitySchema.safeParse(rawInput);
+  if (!parsed.success) {
+    throw new DomainError(parsed.error.issues[0]?.message || 'Invalid table availability', 400);
+  }
+  const input = parsed.data;
+  const db = requireSupabaseDb();
+
+  const updatedRow = unwrapData<DbRestaurantTableRow>(
+    await db.rpc('rpc_set_table_availability', {
+      p_restaurant_id: actor.restaurantId,
+      p_actor_user_id: actor.userId,
+      p_actor_member_id: actor.memberId,
+      p_table_id: tableId,
+      p_status: input.status,
+      p_reason: input.status === 'OUT_OF_SERVICE' ? input.reason : null,
+      p_ip_address: ipAddress ?? null,
+    }),
+    'rpc_set_table_availability'
+  );
+
+  return mapTable(updatedRow);
+}
+
 const MAX_QR_TOKEN_COLLISION_RETRIES = 5;
 
 export async function regenerateTableQrToken(
@@ -353,6 +386,13 @@ export async function resolveTableQrAndJoinSession(params: {
 
   if (!tableRow || !tableRow.is_active || tableRow.qr_revoked_at || !tableRow.qr_token) {
     throw new DomainError('Invalid or inactive table QR code.', 404);
+  }
+
+  if ((tableRow.availability_status ?? 'IN_SERVICE') === 'OUT_OF_SERVICE') {
+    throw new DomainError(
+      'This table is temporarily out of service. Please ask a member of staff for help.',
+      409
+    );
   }
 
   const restaurant = mapRestaurant(restaurantRow);

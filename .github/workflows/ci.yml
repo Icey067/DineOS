@@ -75,6 +75,34 @@ jobs:
           path: playwright-report/
           retention-days: 7
 
+  e2e:
+    name: End-to-end service journeys
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run Playwright E2E journeys
+        run: npm run test:e2e
+      - name: Upload E2E report and traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report
+          path: |
+            playwright-report-e2e/
+            test-results/e2e/
+          retention-days: 7
+
   station-concurrency:
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     name: Station PostgreSQL concurrency and cancellation

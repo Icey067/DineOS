@@ -4,12 +4,18 @@ import { requireSupabaseDb, unwrapData, unwrapList, unwrapMaybe, unwrapVoid } fr
 import { sendStaffInvitationEmail } from '@/lib/email/smtp';
 import { DomainError } from '@/lib/errors';
 import {
+  buildRolePermissionMatrix,
   canAssignPermissions,
   canInviteRole,
   canManageMember,
+  FIXED_SYSTEM_ROLES,
+  getEffectivePermissions,
   getPortalRouteForRole,
+  normalizePermissions,
+  validateStaffRolePermissionChange,
   type MemberRole,
 } from '@/lib/permissions/rbac';
+import { resolveAuditActorName, sanitizeAuditLogMetadata } from '@/services/audit/logic';
 import { generateSecureToken, hashPin, hashToken } from '@/lib/security/crypto';
 import { mapInvitation, mapMember } from '@/lib/supabase/mappers';
 import {
@@ -73,6 +79,9 @@ export async function listStaffAndInvitations(restaurantId: string) {
         role: m.role,
         status: m.status,
         permissions: m.permissions,
+        effectivePermissions: getEffectivePermissions(m.role, m.permissions),
+        permissionsVersion: m.permissionsVersion,
+        isSystemRole: FIXED_SYSTEM_ROLES.includes(m.role),
         department: m.department,
         assignedSection: m.assignedSection,
         hasPin: Boolean(m.pinHash),
@@ -118,9 +127,10 @@ export async function createStaffInvitation(
     throw new DomainError(`Your role (${actor.role}) cannot invite ${input.role} members.`, 403);
   }
 
-  if (!canAssignPermissions(actor.role, actor.permissions, input.permissions)) {
+  if (!canAssignPermissions(actor.role, actor.permissions, input.permissions, input.role)) {
     throw new DomainError('Cannot grant permissions beyond your own authority.', 403);
   }
+  const normalizedInvitePermissions = normalizePermissions(input.permissions);
 
   const db = requireSupabaseDb();
 
@@ -152,7 +162,7 @@ export async function createStaffInvitation(
       p_role: input.role,
       p_department: input.department || null,
       p_assigned_section: input.assignedSection || null,
-      p_permissions: input.permissions,
+      p_permissions: normalizedInvitePermissions,
       p_token_hash: tokenHash,
       p_expires_at: expiresAt.toISOString(),
       p_ip_address: ipAddress ?? null,
@@ -296,21 +306,60 @@ export async function updateStaffMember(
     throw new DomainError('Staff member not found.', 404);
   }
 
-  if (!canManageMember(actor.role, target.role)) {
-    throw new DomainError(`Cannot manage a ${target.role} member.`, 403);
+  const validation = validateStaffRolePermissionChange({
+    actorRole: actor.role,
+    actorMemberId: actor.memberId,
+    actorPermissions: actor.permissions,
+    targetMemberId: target.id,
+    targetRole: target.role,
+    requestedRole: input.role,
+    requestedPermissions: input.permissions,
+    requestedStatus: input.status,
+  });
+  if (!validation.ok) {
+    throw new DomainError(validation.message, validation.status);
   }
 
-  if (input.role && !canInviteRole(actor.role, input.role)) {
-    throw new DomainError(`Cannot assign role ${input.role}.`, 403);
+  // Optimistic concurrency guard (mirrored atomically inside Postgres).
+  if (
+    input.expectedVersion !== undefined &&
+    Number(target.permissions_version ?? 1) !== input.expectedVersion
+  ) {
+    throw new DomainError(
+      "This staff member's role or permissions changed concurrently. Refresh and try again.",
+      409
+    );
   }
 
-  if (input.permissions && !canAssignPermissions(actor.role, actor.permissions, input.permissions)) {
-    throw new DomainError('Cannot assign permissions beyond your own.', 403);
+  // Defense-in-depth last-owner check (also enforced under advisory lock in SQL).
+  const nextRole = input.role ?? target.role;
+  const nextStatus = input.status ?? target.status;
+  if (
+    target.role === 'OWNER' &&
+    target.status === 'ACTIVE' &&
+    (nextRole !== 'OWNER' || nextStatus !== 'ACTIVE')
+  ) {
+    const activeOwners = unwrapList(
+      await db
+        .from('restaurant_members')
+        .select('id')
+        .eq('restaurant_id', actor.restaurantId)
+        .eq('role', 'OWNER')
+        .eq('status', 'ACTIVE')
+        .neq('id', target.id)
+        .returns<Array<{ id: string }>>(),
+      'countOtherActiveOwners'
+    );
+    if (activeOwners.length < 1) {
+      throw new DomainError(
+        'Cannot remove, suspend, or demote the last active owner of this restaurant.',
+        409
+      );
+    }
   }
 
-  if (target.id === actor.memberId && input.status && input.status !== 'ACTIVE') {
-    throw new DomainError('You cannot suspend or revoke your own membership.', 400);
-  }
+  const nextPermissions =
+    validation.normalizedPermissions !== undefined ? validation.normalizedPermissions : null;
 
   const updatedRow = unwrapData<DbRestaurantMemberRow>(
     await db.rpc('rpc_update_staff_member', {
@@ -325,15 +374,96 @@ export async function updateStaffMember(
       p_update_department: input.department !== undefined,
       p_assigned_section: input.assignedSection !== undefined ? input.assignedSection : null,
       p_update_section: input.assignedSection !== undefined,
-      p_permissions: input.permissions ?? null,
+      p_permissions: nextPermissions,
       p_status: input.status ?? null,
-      p_audit_metadata: input as Record<string, unknown>,
+      p_audit_metadata: {
+        ...(input.fullName ? { fullName: input.fullName } : {}),
+        ...(input.department !== undefined ? { department: input.department } : {}),
+        ...(input.assignedSection !== undefined ? { assignedSection: input.assignedSection } : {}),
+      },
       p_ip_address: ipAddress ?? null,
+      p_expected_version: input.expectedVersion ?? null,
     }),
     'rpc_update_staff_member'
   );
 
   return mapMember(updatedRow);
+}
+
+export function getRolePermissionMatrix(actor: ActiveMembershipContext) {
+  return buildRolePermissionMatrix(actor.role, actor.permissions);
+}
+
+export async function listRolePermissionHistory(actor: ActiveMembershipContext) {
+  const db = requireSupabaseDb();
+  const auditRows = unwrapList(
+    await db
+      .from('staff_audit_logs')
+      .select('id, actor_user_id, actor_member_id, action, entity_id, metadata, created_at')
+      .eq('restaurant_id', actor.restaurantId)
+      .eq('entity_type', 'restaurant_member')
+      .in('action', [
+        'STAFF_ROLE_PERMISSIONS_UPDATED',
+        'STAFF_STATUS_ACTIVE',
+        'STAFF_STATUS_SUSPENDED',
+        'STAFF_STATUS_REVOKED',
+        'STAFF_MEMBER_UPDATED',
+      ])
+      .order('created_at', { ascending: false })
+      .limit(50)
+      .returns<
+        Array<{
+          id: string;
+          actor_user_id: string | null;
+          actor_member_id: string | null;
+          action: string;
+          entity_id: string | null;
+          metadata: Record<string, unknown> | null;
+          created_at: string;
+        }>
+      >(),
+    'listRolePermissionHistory'
+  );
+
+  // Managers can only inspect history for roles they are permitted to manage.
+  const visibleRows = auditRows.filter((row) => {
+    if (actor.role === 'OWNER') return true;
+    const meta = row.metadata ?? {};
+    const prevRole = typeof meta.previousRole === 'string' ? (meta.previousRole as MemberRole) : null;
+    const nextRole = typeof meta.role === 'string' ? (meta.role as MemberRole) : null;
+    if (prevRole && !canManageMember(actor.role, prevRole)) return false;
+    if (nextRole && !canManageMember(actor.role, nextRole)) return false;
+    return Boolean(prevRole || nextRole);
+  });
+
+  const actorUserIds = Array.from(
+    new Set(visibleRows.map((r) => r.actor_user_id).filter((id): id is string => Boolean(id)))
+  );
+  const profiles =
+    actorUserIds.length > 0
+      ? unwrapList(
+          await db
+            .from('profiles')
+            .select('id, full_name')
+            .in('id', actorUserIds)
+            .returns<Array<{ id: string; full_name: string | null }>>(),
+          'rolePermissionHistoryActors'
+        )
+      : [];
+  const profileMap = new Map(profiles.map((p) => [p.id, p.full_name]));
+
+  return visibleRows.map((row) => ({
+    id: row.id,
+    createdAt: row.created_at,
+    action: row.action,
+    targetMemberId: row.entity_id,
+    actorName: resolveAuditActorName(
+      row.actor_user_id ? profileMap.get(row.actor_user_id) : null,
+      row.actor_user_id,
+      row.actor_member_id
+    ),
+    metadata: sanitizeAuditLogMetadata(row.metadata),
+  }));
 }
 
 export async function setStaffPin(

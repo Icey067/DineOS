@@ -1,8 +1,9 @@
 import { createHmac } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import type { HandoverNote } from '@/services/handovers/logic';
 import type { CustomerContextPayload } from '@/components/customer/CustomerShell';
-import { api, NOW, stocktake } from './data';
+import { api, handover, NOW, stocktake } from './data';
 import { exceptions } from './exceptions';
 import { screenFailures, SCREENS } from './policy';
 
@@ -23,7 +24,7 @@ test.beforeEach(async ({ page, baseURL }) => {
 });
 
 /** Signs in the way a staff PIN login does. backend.mjs knows one session per role. */
-async function signIn(page: Page, role: 'OWNER' | 'WAITER' | 'KITCHEN') {
+async function signIn(page: Page, role: 'OWNER' | 'WAITER' | 'KITCHEN' | 'MANAGER' | 'SECOND_WAITER') {
   const envelope = { data: { rawToken: role }, exp: Date.now() + 60 * 60 * 1000 };
   const body = Buffer.from(JSON.stringify(envelope)).toString('base64url');
   // Must match SESSION_SIGNING_SECRET in playwright.config.ts.
@@ -261,4 +262,118 @@ test('the check itself catches a broken screen', async ({ page }) => {
   const failures = screenFailures('broken', await scan(page), []).join('\n');
   expect(failures).toContain('button-name');
   expect(failures).toContain('color-contrast');
+});
+
+test('shift handover from floor to kitchen and manager review', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+  const capture = async (name: string) => {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ animations: 'disabled', path: test.info().outputPath(name + '.png'), fullPage: true });
+  };
+  const content = 'Table 8 is expecting two more guests at 4 pm. Keep the adjoining table free.';
+  let note: HandoverNote | undefined;
+  let release!: () => void;
+  const holdPost = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/staff/handovers**', async route => {
+    const request = route.request();
+    if (request.method() === 'POST') {
+      expect(request.postDataJSON()).toEqual({ content, area: 'FLOOR', shiftId: 'morning' });
+      await holdPost;
+      note = { ...handover.notes[0], id: 'floor', content, area: 'FLOOR', status: 'OPEN', author: 'Mira Das',
+        createdAt: NOW, shiftStart: handover.shifts[0].startsAt, acknowledgedAt: null, acknowledgedBy: null };
+      return route.fulfill({ status: 201, json: { id: note.id, status: note.status } });
+    }
+    if (request.method() === 'PATCH' && note) {
+      expect(request.url()).toContain('/handovers/floor');
+      note = request.postDataJSON().action === 'ACKNOWLEDGE'
+        ? { ...note, status: 'ACKNOWLEDGED', acknowledgedAt: NOW, acknowledgedBy: 'Asha Rao' }
+        : { ...note, status: 'RESOLVED', resolvedAt: NOW, resolvedBy: 'Asha Rao' };
+      return route.fulfill({ json: { id: note.id, status: note.status } });
+    }
+    if (request.headers()['x-handover-member'] === 'SECOND_WAITER') {
+      return route.fulfill({ json: { ...handover, notes: [], shifts: [] } });
+    }
+    const params = new URL(request.url()).searchParams;
+    const notes = (note ? [note, ...handover.notes] : handover.notes).filter(row =>
+      (!params.has('area') || row.area === params.get('area')) &&
+      (!params.has('status') || row.status === params.get('status')) &&
+      (!params.has('from') || row.createdAt.slice(0, 10) >= params.get('from')!) &&
+      (!params.has('to') || row.createdAt.slice(0, 10) <= params.get('to')!));
+    return route.fulfill({ json: { ...handover, notes } });
+  });
+
+  await signIn(page, 'WAITER');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/staff/handovers');
+  await page.getByLabel('Operational area').selectOption('FLOOR');
+  await page.getByLabel('Your shift').selectOption('morning');
+  const field = page.getByLabel('Note for the next shift');
+  await field.fill('   ');
+  await field.press('Tab');
+  const submit = page.getByRole('button', { name: 'Post note' });
+  await expect(submit).toBeFocused();
+  expect(await submit.evaluate(el => getComputedStyle(el).boxShadow)).not.toBe('none');
+  await page.keyboard.press('Enter');
+  await expect(field).toBeFocused();
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('Enter a handover note');
+  await field.fill(content);
+  await capture('staff-handover-form');
+  await submit.click();
+  await expect(page.getByRole('button', { name: 'Posting…' })).toBeDisabled();
+  release();
+  await expect(page.getByText(content)).toBeVisible();
+  await expect(field).toHaveValue('');
+  await expect(page.getByText('Note posted.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Acknowledge|Resolve/ })).toHaveCount(0);
+  await capture('staff-handover-list');
+  await page.setViewportSize({ width: 375, height: 812 });
+  await check(page, 'staff-handover');
+  await capture('handover-mobile');
+  await signIn(page, 'KITCHEN');
+  await page.reload();
+  await expect(page.getByText(content)).toBeVisible();
+  await expect(page.getByRole('button', { name: /Acknowledge|Resolve/ })).toHaveCount(0);
+  await signIn(page, 'SECOND_WAITER');
+  await page.reload();
+  await expect(page.getByText(/Second Restaurant/)).toBeVisible();
+  await expect(page.getByText('No handover notes yet')).toBeVisible();
+  await expect(page.getByText(content)).toHaveCount(0);
+
+  await signIn(page, 'MANAGER');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/admin/handovers');
+  await expect(page.getByText(content)).toBeVisible();
+  await check(page, 'admin-handover');
+  await capture('admin-handover-dashboard');
+  await page.getByLabel('Area', { exact: true }).selectOption('FLOOR');
+  await page.getByLabel('Status', { exact: true }).selectOption('OPEN');
+  await page.getByLabel('From', { exact: true }).fill('2026-01-02');
+  await expect(page.getByText('No notes match these filters')).toBeVisible();
+  await page.getByLabel('To', { exact: true }).fill('2026-01-01');
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('End date');
+  await page.getByLabel('From', { exact: true }).fill('2026-01-01');
+  await expect(page.getByText(content)).toBeVisible();
+  await expect(page.getByText(handover.notes[0].content)).toHaveCount(0);
+  await capture('admin-handover-filters');
+  await page.setViewportSize({ width: 375, height: 812 });
+  await check(page, 'admin-handover');
+  await capture('admin-handover-mobile');
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(page.getByText(handover.notes[0].content)).toBeVisible();
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.getByRole('button', { name: 'Acknowledge' }).click();
+  const row = page.getByRole('listitem').filter({ hasText: content });
+  await expect(row.getByText(/Acknowledged by Asha Rao.*15:40/)).toBeVisible();
+  await capture('admin-handover-acknowledged');
+  await row.getByRole('button', { name: 'Resolve' }).click();
+  await check(page, 'handover-confirmation');
+  await page.getByRole('button', { name: 'Resolve note' }).click();
+  await expect(row.getByText(/Resolved by Asha Rao.*15:40/)).toBeVisible();
+  await expect(row.getByText(/Acknowledged by Asha Rao/)).toBeVisible();
+  await expect(row.getByRole('button')).toHaveCount(0);
+  await capture('admin-handover-resolved');
+  expect(errors).toEqual([]);
+  expect(unmocked).toEqual([]);
 });

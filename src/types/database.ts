@@ -7,6 +7,7 @@ export type MemberRole = 'OWNER' | 'MANAGER' | 'WAITER' | 'KITCHEN' | 'CUSTOMER'
 export type MemberStatus = 'INVITED' | 'ACTIVE' | 'SUSPENDED' | 'REVOKED';
 export type InvitationStatus = 'PENDING' | 'ACCEPTED' | 'EXPIRED' | 'REVOKED';
 export type TableSessionStatus = 'ACTIVE' | 'CLOSING' | 'CLOSED';
+export type TableAvailabilityStatus = 'IN_SERVICE' | 'OUT_OF_SERVICE';
 export type OrderStatus =
   | 'PLACED'
   | 'ACCEPTED'
@@ -212,6 +213,7 @@ export interface DbRestaurantMemberRow {
   pin_hash: string | null;
   pin_failed_attempts: number;
   pin_locked_until: string | null;
+  permissions_version?: number;
   invited_by: string | null;
   joined_at: string | null;
   last_active_at: string | null;
@@ -263,6 +265,11 @@ export interface DbRestaurantTableRow {
   qr_rotated_by?: string | null;
   qr_revoked_at?: string | null;
   qr_revoked_by?: string | null;
+  availability_status?: TableAvailabilityStatus;
+  out_of_service_reason?: string | null;
+  availability_changed_at?: string | null;
+  availability_changed_by?: string | null;
+  availability_changed_by_member_id?: string | null;
   is_active: boolean;
   assigned_waiter_id: string | null;
   created_at: string;
@@ -798,6 +805,7 @@ export interface RestaurantMemberModel {
   pinHash: string | null;
   pinFailedAttempts: number;
   pinLockedUntil: string | null;
+  permissionsVersion: number;
   invitedBy: string | null;
   joinedAt: string | null;
   lastActiveAt: string | null;
@@ -836,6 +844,11 @@ export interface RestaurantTableModel {
   qrRotatedBy: string | null;
   qrRevokedAt: string | null;
   qrRevokedBy: string | null;
+  availabilityStatus: TableAvailabilityStatus;
+  outOfServiceReason: string | null;
+  availabilityChangedAt: string | null;
+  availabilityChangedBy: string | null;
+  availabilityChangedByMemberId: string | null;
   isActive: boolean;
   assignedWaiterId: string | null;
   createdAt: string;

@@ -25,6 +25,9 @@ POST kitchen/orders/[orderId]/print|Record a print request or explicit reprint f
 GET kitchen/orders|List kitchen tickets|view=active or history; cursor, status, search, stationId optional|tickets, nextCursor, stockAlerts, overdueThresholdMinutes|auto
 PATCH orders/[orderId]/status|Advance or cancel an order|updateOrderStatus|{order}|auto
 GET staff/floor|Load floor overview|—|tables, orders, alerts|auto
+GET staff/handovers|List shift notes, newest first|page (1–10000), limit (1–50, default 20); managers may filter by status, area, from and to (inclusive local YYYY-MM-DD)|{notes, shifts, timezone, hasMore}|Staff: OWNER, MANAGER, WAITER, KITCHEN
+POST staff/handovers|Leave a note with an optional own published shift|createHandover|{id, status: OPEN} (201)|Staff: OWNER, MANAGER, WAITER, KITCHEN
+PATCH staff/handovers/[noteId]|Acknowledge an open note or resolve an acknowledged note|handoverAction|{id, status}, 409 for invalid transitions|Staff: OWNER, MANAGER
 GET staff/alerts|List floor alerts|includeResolved=true optional|{alerts, currentActor, assignableStaff}|auto
 PATCH staff/alerts/[alertId]|Acknowledge, resolve, or assign alert|alertAction|{alert}|auto
 GET staff/support-requests|List order issue reports|view=open or resolved|{requests, currentUserId, canAssignOthers, assignableStaff}|auto

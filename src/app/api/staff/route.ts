@@ -9,7 +9,7 @@ export async function GET() {
   try {
     const actor = await requireRestaurantAccess(['OWNER', 'MANAGER'], PERMISSIONS.STAFF_MANAGE_FLOOR);
     const data = await listStaffAndInvitations(actor.restaurantId);
-    return NextResponse.json(data);
+    return NextResponse.json({ ...data, currentMemberId: actor.memberId });
   } catch (err) {
     return jsonError(err);
   }

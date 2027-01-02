@@ -7,6 +7,7 @@ import {
   BellRing,
   CalendarDays,
   ClipboardList,
+  ClipboardPenLine,
   LifeBuoy,
   Clock3,
   LayoutGrid,
@@ -41,6 +42,7 @@ export function StaffShell({
 
   const navItems = [
     { href: '/staff/schedule', label: 'My schedule', icon: CalendarDays },
+    { href: '/staff/handovers', label: 'Shift handover', icon: ClipboardPenLine },
     { href: '/staff', label: 'Floor Grid', icon: LayoutGrid },
     { href: '/staff/tables', label: 'Tables', icon: Table2 },
     { href: '/staff/reservations', label: 'Reservations', icon: CalendarDays },
@@ -70,7 +72,7 @@ export function StaffShell({
             </div>
           </div>
 
-          <nav aria-label="Floor staff navigation" className="flex w-full sm:w-auto items-center gap-1.5 overflow-x-auto no-scrollbar">
+          <nav aria-label="Floor staff navigation" className="flex w-full sm:w-auto items-center gap-1 overflow-x-auto no-scrollbar">
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = pathname === item.href;
@@ -79,7 +81,7 @@ export function StaffShell({
                   key={item.href}
                   href={item.href}
                   className={cn(
-                    'inline-flex min-h-10 sm:min-h-9 shrink-0 items-center gap-1.5 rounded-lg px-3 text-xs font-medium whitespace-nowrap transition-colors',
+                    'inline-flex min-h-10 sm:min-h-9 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium whitespace-nowrap transition-colors',
                     active
                       ? 'bg-[#171717] text-white'
                       : 'text-[#525252] hover:bg-[#f4f4f5] hover:text-[#171717]'
@@ -103,8 +105,9 @@ export function StaffShell({
 
             <button
               type="button"
+              aria-label="Sign out"
               onClick={handleLogout}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#171717]/12 px-3 text-xs font-medium text-[#525252] hover:bg-[#f4f4f5]"
+              className="inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#171717]/12 px-3 text-xs font-medium text-[#525252] hover:bg-[#f4f4f5]"
             >
               <LogOut className="h-3.5 w-3.5" strokeWidth={1.75} />
               <span className="hidden sm:inline">Sign out</span>

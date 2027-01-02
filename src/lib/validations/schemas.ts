@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { HANDOVER_AREAS, HANDOVER_MAX_LENGTH, HANDOVER_STATUSES } from '@/services/handovers/logic';
 import { validateAvailabilitySchedule, type Weekday } from '@/services/menu/availability';
 
 export const slugRegex = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -208,8 +209,9 @@ export const staffUpdateSchema = z.object({
   role: z.enum(['OWNER', 'MANAGER', 'WAITER', 'KITCHEN']).optional(),
   department: z.string().trim().max(80).nullable().optional(),
   assignedSection: z.string().trim().max(80).nullable().optional(),
-  permissions: z.array(z.string()).optional(),
+  permissions: z.array(z.string().trim().min(1).max(64)).max(32).optional(),
   status: z.enum(['ACTIVE', 'SUSPENDED', 'REVOKED']).optional(),
+  expectedVersion: z.coerce.number().int().positive().optional(),
 });
 
 export const setStaffPinSchema = z.object({
@@ -236,6 +238,16 @@ export const updateTableSchema = z.object({
   isActive: z.boolean().optional(),
   assignedWaiterId: z.string().uuid().nullable().optional(),
 });
+
+export const setTableAvailabilitySchema = z
+  .object({
+    status: z.enum(['IN_SERVICE', 'OUT_OF_SERVICE']),
+    reason: z.string().trim().max(300).optional(),
+  })
+  .refine((data) => data.status !== 'OUT_OF_SERVICE' || Boolean(data.reason), {
+    message: 'A reason is required to take a table out of service',
+    path: ['reason'],
+  });
 
 export const placeOrderItemSchema = z.object({
   menuItemId: z.string().uuid('Valid menu item required'),
@@ -637,3 +649,24 @@ export const receiptEmailRequestSchema = z
   .strict();
 
 export type StaffAuditLogQuery = z.infer<typeof staffAuditLogQuerySchema>;
+
+export const createHandoverSchema = z.strictObject({
+  content: z.string().trim().min(1, 'Enter a handover note.').max(HANDOVER_MAX_LENGTH)
+    .refine(value => !value.includes('\0'), 'Invalid note content.'),
+  area: z.enum(HANDOVER_AREAS).default('GENERAL'),
+  shiftId: z.uuid().optional(),
+});
+
+export const handoverActionSchema = z.strictObject({
+  action: z.enum(['ACKNOWLEDGE', 'RESOLVE']),
+});
+
+const handoverDate = z.iso.date().refine(date => !date.startsWith('0000'));
+export const handoverQuerySchema = z.strictObject({
+  status: z.enum(HANDOVER_STATUSES).optional(),
+  area: z.enum(HANDOVER_AREAS).optional(),
+  from: handoverDate.optional(),
+  to: handoverDate.optional(),
+  page: z.coerce.number().int().min(1).max(10000).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+}).refine(q => !q.from || !q.to || q.from <= q.to, 'End date must be on or after start date.');

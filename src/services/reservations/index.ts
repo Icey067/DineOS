@@ -100,8 +100,8 @@ export async function listWaitlistGuidance(restaurantId: string, now = new Date(
     if (offset === 1750) throw new DomainError('Waitlist exceeds the supported queue size.', 503);
   }
   const [tableRows, activeSessions, recentSessions] = await Promise.all([
-    db.from('restaurant_tables').select('id,capacity,is_active').eq('restaurant_id', restaurantId)
-      .returns<Array<{ id: string; capacity: number; is_active: boolean }>>(),
+    db.from('restaurant_tables').select('id,capacity,is_active,availability_status').eq('restaurant_id', restaurantId)
+      .returns<Array<{ id: string; capacity: number; is_active: boolean; availability_status?: 'IN_SERVICE' | 'OUT_OF_SERVICE' }>>(),
     db.from('table_sessions').select('table_id').eq('restaurant_id', restaurantId)
       .eq('status', 'ACTIVE').returns<Array<{ table_id: string }>>(),
     db.from('table_sessions').select('table_id,opened_at,closed_at')
@@ -113,6 +113,7 @@ export async function listWaitlistGuidance(restaurantId: string, now = new Date(
   ]);
   const tables = unwrapList(tableRows, 'waitlistTables').map(t => ({
     id: t.id, capacity: t.capacity, isActive: t.is_active,
+    availabilityStatus: t.availability_status ?? 'IN_SERVICE',
   }));
   const occupiedTableIds = new Set(unwrapList(activeSessions, 'waitlistOccupiedTables').map(s => s.table_id));
   const historicalSessions = unwrapList(recentSessions, 'waitlistHistory').map(s => ({
