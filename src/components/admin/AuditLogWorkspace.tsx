@@ -244,7 +244,7 @@ export function AuditLogWorkspace() {
       ) : error ? (
         <Card className="space-y-3 p-6 text-center">
           <p className="text-sm font-medium text-[#171717]">Unable to load audit logs</p>
-          <p className="text-xs text-[#525252]">{error}</p>
+          <p role="alert" className="text-xs text-[#525252]">{error}</p>
           <Button
             type="button"
             variant="outline"

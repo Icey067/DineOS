@@ -887,6 +887,17 @@ describe('Customer Order Submission Idempotency (#53)', () => {
       }
     );
 
+    it('rejects direct orders on a closed date or outside a replacement interval', async () => {
+      const hours = buildRestaurant().opening_hours;
+      mocks.fakeDb!.setOpeningHours({ ...hours, '2026-12-22': 'closed' });
+      expect((await post(order())).status).toBe(409);
+      mocks.fakeDb!.setOpeningHours({ ...hours, '2026-12-22': '07:00-11:00' });
+      expect((await post(order())).status).toBe(409);
+      expect(mocks.fakeDb!.orders).toHaveLength(0);
+      vi.setSystemTime(new Date('2026-12-22T07:00:00+05:30'));
+      expect((await post(order())).status).toBe(201);
+    });
+
     it('accepts an order in the last second and at the exact opening time', async () => {
       vi.setSystemTime(closing.getTime() - 1000);
       expect((await post(order('ord-last-second'))).status).toBe(201);

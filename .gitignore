@@ -16,6 +16,9 @@
 /playwright-report/
 /playwright-report-e2e/
 
+# backup verification reports
+/backup-reports/
+
 # next.js
 /.next/
 /out/

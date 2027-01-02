@@ -281,7 +281,7 @@ export default function AdminPromoCodesPage() {
                     <button
                       type="button"
                       onClick={() => void openRedemptions(promo)}
-                      className="font-mono font-semibold text-[#171717] hover:text-[#c2410c] hover:underline"
+                      className="rounded font-mono font-semibold text-[#171717] hover:text-[#c2410c] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c2410c]/40"
                     >
                       {promo.code}
                     </button>

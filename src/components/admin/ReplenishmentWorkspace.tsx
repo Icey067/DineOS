@@ -122,9 +122,9 @@ export function ReplenishmentWorkspace() {
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={() => void load()} disabled={loading || saving}
-            className="rounded-lg border border-neutral-300 px-3 py-2 text-sm disabled:opacity-50">Refresh</button>
+            className="rounded-lg border border-neutral-300 px-3 py-2 text-sm disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/40">Refresh</button>
           <button type="button" onClick={() => void createDraftOrders()} disabled={saving || grouped.size === 0}
-            className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
+            className="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/40">
             {saving ? 'Creating drafts…' : `Create ${grouped.size} draft PO(s)`}
           </button>
         </div>
@@ -179,6 +179,7 @@ export function ReplenishmentWorkspace() {
             <div className="text-sm">
               <span className="mb-1 block text-neutral-600">Suggested purchase quantity ({row.unit})</span>
               <input type="number" disabled={saving || row.draftCreated} min={0} step="0.001" value={row.suggestedQuantity}
+                aria-label={`Suggested purchase quantity for ${row.ingredientName} (${row.unit})`}
                 onChange={(event) => updateRow(row.ingredientId, { suggestedQuantity: Math.max(0, Number(event.target.value)) })}
                 className="w-full rounded-lg border border-neutral-300 px-3 py-2 font-semibold" />
               <p className="mt-1 text-xs text-neutral-500">Editable quantity; initially calculated as target − current stock − outstanding open PO quantity.</p>

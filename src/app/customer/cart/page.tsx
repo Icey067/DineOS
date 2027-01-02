@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, Banknote, Minus, Plus, ShoppingBag, Smartphone, Tag, Trash2, X } from 'lucide-react';
+import { OpeningNotice } from '@/components/customer/OpeningNotice';
 import type { CustomerContextPayload } from '@/components/customer/CustomerShell';
 import { Badge, Button, Card, EmptyState, Spinner } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/Toast';
@@ -312,11 +313,7 @@ export default function CustomerCartPage() {
       </div>
 
       {/* The button stays enabled: a retry of an order placed before closing must still go through. */}
-      {!ctx.dining.restaurant.isOpen && (
-        <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-          {t('common.restaurantClosed')}
-        </p>
-      )}
+      <OpeningNotice restaurant={ctx.dining.restaurant} />
 
       <form onSubmit={handlePlaceOrder} className="grid gap-6 lg:grid-cols-12">
         <div className="lg:col-span-7 space-y-4">

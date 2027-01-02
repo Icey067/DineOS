@@ -53,6 +53,8 @@ export type DietaryType = 'VEG' | 'NON_VEG' | 'EGG' | 'VEGAN';
 export type CustomizationType = 'VARIANT' | 'ADDON';
 
 export interface OpeningHoursConfig {
+  // Optional restaurant-local YYYY-MM-DD overrides share the weekly JSON column.
+  [date: `${number}-${number}-${number}`]: string | undefined;
   mon: string;
   tue: string;
   wed: string;

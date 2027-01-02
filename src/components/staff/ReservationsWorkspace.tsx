@@ -6,6 +6,7 @@ import { useToast } from '@/components/ui/Toast';
 import {
   bookingStatuses, restaurantLocalInput, type BookingKind, type BookingStatus,
 } from '@/services/reservations/logic';
+import { BookingSlots } from './BookingSlots';
 import { waitingMinutes, type WaitEstimate } from '@/services/reservations/waitlist-logic';
 
 type Booking = {
@@ -134,6 +135,7 @@ export function ReservationsWorkspace() {
   }
   const tableName = (id: string | null) => tables.find(t => t.id === id)?.tableNumber || 'Unassigned';
   const available = tables.filter(t => t.isActive && t.capacity >= Number(form?.partySize || 1));
+  const slotDate = form?.localStart.slice(0, 10) || date;
   const scheduledBookings = bookings.filter(b => !(b.kind === 'WAITLIST' && b.status === 'WAITING'));
   const describeEstimate = (estimate: WaitEstimate) => {
     if (estimate.status === 'ESTIMATED') {
@@ -244,6 +246,10 @@ export function ReservationsWorkspace() {
               <option value="">Select a table</option>
               {available.map(t => <option key={t.id} value={t.id}>Table {t.tableNumber} ({t.capacity} seats)</option>)}
             </Select>
+            {slotDate && form.tableId && Number(form.durationMinutes) >= 15 && Number(form.durationMinutes) <= 720 &&
+              <BookingSlots key={`${slotDate}:${form.tableId}:${form.durationMinutes}`}
+                date={slotDate} tableId={form.tableId} duration={form.durationMinutes} editId={editing}
+                onSelect={localStart => setForm({ ...form, localStart })} />}
           </>}
           <Input label="Notes (optional)" maxLength={1000} value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} />
           <Button type="submit" loading={busy}>Save booking</Button>

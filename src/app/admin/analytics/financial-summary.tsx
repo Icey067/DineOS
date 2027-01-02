@@ -53,7 +53,7 @@ export function FinancialSummary() {
         <div className="flex flex-wrap items-center gap-2">
           {SUMMARY_PERIODS.map((p) => (
             <button key={p} type="button" aria-pressed={period === p} onClick={() => setPeriod(p)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium capitalize ${period === p ? 'bg-[#171717] text-white' : 'bg-[#f4f4f5] text-[#525252]'}`}>
+              className={`rounded-lg px-3 py-1.5 text-xs font-medium capitalize focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c2410c]/40 ${period === p ? 'bg-[#171717] text-white' : 'bg-[#f4f4f5] text-[#525252]'}`}>
               {p}
             </button>
           ))}
@@ -62,7 +62,7 @@ export function FinancialSummary() {
             <input type="date" value={date || result?.anchor || ''} onChange={(e) => setDate(e.target.value)}
               className="ml-2 rounded-lg border border-[#171717]/10 bg-white px-2 py-1.5" />
           </label>
-          {date && <button type="button" onClick={() => setDate('')} className="text-xs underline">Current period</button>}
+          {date && <button type="button" onClick={() => setDate('')} className="rounded text-xs underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c2410c]/40">Current period</button>}
         </div>
       </div>
       {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : !result || !summary ? (

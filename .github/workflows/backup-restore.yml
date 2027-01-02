@@ -1,0 +1,40 @@
+name: Backup restore with real dumps
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/backup-verify.ts'
+      - 'tests/backup/**'
+      - 'tests/rls/prepare-local-migrations.sh'
+      - 'supabase/**'
+      - '.github/workflows/backup-restore.yml'
+permissions:
+  contents: read
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.8.0
+      - name: Install PostgreSQL client
+        run: sudo apt-get update -qq && sudo apt-get install -y postgresql-client
+      - run: npm ci
+      - name: Create an isolated workspace
+        run: echo "BACKUP_WORKSPACE=$(mktemp -d)" >> "$GITHUB_ENV"
+      - name: Dump and restore synthetic data (never production)
+        run: bash tests/backup/restore-real-dump.sh "$BACKUP_WORKSPACE"
+      - name: Stop isolated Supabase stacks
+        if: always()
+        run: |
+          for stack in source blank; do
+            if [ -d "${BACKUP_WORKSPACE:-/nonexistent}/$stack/supabase" ]; then
+              supabase --workdir "$BACKUP_WORKSPACE/$stack" stop --no-backup
+            fi
+          done

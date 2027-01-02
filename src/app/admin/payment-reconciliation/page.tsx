@@ -72,16 +72,16 @@ export default function PaymentReconciliationPage() {
       </div>
       <Card className="p-5">
         <form onSubmit={apply} className="flex flex-wrap items-end gap-3 text-sm">
-          <label>From<input required type="date" value={from} max={to || undefined} onChange={e => setFrom(e.target.value)} className="ml-2 rounded border p-2" /></label>
-          <label>To<input required type="date" value={to} min={from || undefined} onChange={e => setTo(e.target.value)} className="ml-2 rounded border p-2" /></label>
-          <label>Method<select value={method} onChange={e => setMethod(e.target.value)} className="ml-2 rounded border p-2">
+          <label>From<input required type="date" value={from} max={to || undefined} onChange={e => setFrom(e.target.value)} className="ml-2 rounded border p-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c2410c]/40" /></label>
+          <label>To<input required type="date" value={to} min={from || undefined} onChange={e => setTo(e.target.value)} className="ml-2 rounded border p-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c2410c]/40" /></label>
+          <label>Method<select value={method} onChange={e => setMethod(e.target.value)} className="ml-2 rounded border p-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c2410c]/40">
             <option value="">All methods</option>{REPORT_METHODS.map(m => <option key={m}>{m}</option>)}
           </select></label>
-          <label>Status<select value={status} onChange={e => setStatus(e.target.value)} className="ml-2 rounded border p-2">
+          <label>Status<select value={status} onChange={e => setStatus(e.target.value)} className="ml-2 rounded border p-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c2410c]/40">
             <option value="">All statuses</option>{[...REPORT_STATUSES, 'REFUND_PENDING'].map(s => <option key={s}>{s}</option>)}
           </select></label>
-          <button disabled={loading} className="rounded bg-[#171717] px-4 py-2 text-white disabled:opacity-50">Apply filters</button>
-          <button type="button" onClick={download} disabled={!report || loading} className="rounded border px-4 py-2 disabled:opacity-50">Export CSV</button>
+          <button disabled={loading} className="rounded bg-[#171717] px-4 py-2 text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c2410c]/40">Apply filters</button>
+          <button type="button" onClick={download} disabled={!report || loading} className="rounded border px-4 py-2 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c2410c]/40">Export CSV</button>
         </form>
         {report && <p className="mt-3 text-xs text-[#525252]">Showing payments created {report.from} through {report.to} · {report.timeZone}</p>}
       </Card>
@@ -116,9 +116,9 @@ export default function PaymentReconciliationPage() {
             </tr>)}</tbody>
           </table></div>
           <div className="flex items-center gap-3 text-sm">
-            <button disabled={page === 0} onClick={() => setPage(p => p - 1)}>Previous</button>
+            <button disabled={page === 0} onClick={() => setPage(p => p - 1)} className="rounded border px-3 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c2410c]/40">Previous</button>
             <span>Page {page + 1} of {Math.max(1, Math.ceil(report.rows.length / pageSize))}</span>
-            <button disabled={(page + 1) * pageSize >= report.rows.length} onClick={() => setPage(p => p + 1)}>Next</button>
+            <button disabled={(page + 1) * pageSize >= report.rows.length} onClick={() => setPage(p => p + 1)} className="rounded border px-3 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c2410c]/40">Next</button>
           </div>
         </Card>
       </>}

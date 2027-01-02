@@ -24,12 +24,14 @@ export default async function AdminOverviewPage() {
   const actor = await requirePortalPageAccess(['OWNER', 'MANAGER'], '/admin');
   const db = requireSupabaseDb();
 
-  const [restaurantRow, staffCountRes, menuCountRes, openAlertRes, metrics] =
+  const restaurantRow = unwrapMaybe(
+    await db.from('restaurants').select('*').eq('id', actor.restaurantId).maybeSingle<DbRestaurantRow>(),
+    'adminOverviewRestaurant'
+  );
+  const restaurant = restaurantRow ? mapRestaurant(restaurantRow) : null;
+
+  const [staffCountRes, menuCountRes, openAlertRes, metrics] =
     await Promise.all([
-      unwrapMaybe(
-        await db.from('restaurants').select('*').eq('id', actor.restaurantId).maybeSingle<DbRestaurantRow>(),
-        'adminOverviewRestaurant'
-      ),
       db
         .from('restaurant_members')
         .select('id', { count: 'exact', head: true })
@@ -45,14 +47,13 @@ export default async function AdminOverviewPage() {
         .select('id', { count: 'exact', head: true })
         .eq('restaurant_id', actor.restaurantId)
         .eq('status', 'OPEN'),
-      getAdminOverviewMetrics(actor.restaurantId),
+      getAdminOverviewMetrics(actor.restaurantId, restaurantRow?.timezone),
     ]);
 
   if (staffCountRes.error) throwSupabaseError(staffCountRes.error, 'adminOverviewStaffCount');
   if (menuCountRes.error) throwSupabaseError(menuCountRes.error, 'adminOverviewMenuCount');
   if (openAlertRes.error) throwSupabaseError(openAlertRes.error, 'adminOverviewAlertCount');
 
-  const restaurant = restaurantRow ? mapRestaurant(restaurantRow) : null;
   const staffCount = staffCountRes.count ?? 0;
   const menuCount = menuCountRes.count ?? 0;
   const openAlertCount = openAlertRes.count ?? 0;

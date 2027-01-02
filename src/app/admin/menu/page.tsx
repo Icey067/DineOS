@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Archive, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Archive, History, Pencil, Plus, Trash2 } from 'lucide-react';
 import {
   Badge,
   Button,
@@ -16,6 +16,7 @@ import {
 import { useToast } from '@/components/ui/Toast';
 import { MenuCsvPanel } from '@/components/admin/MenuCsvPanel';
 import { MenuImageField } from '@/components/admin/MenuImageField';
+import { MenuVersionHistoryModal } from '@/components/admin/MenuVersionHistoryModal';
 import { formatINR } from '@/lib/utils';
 import type { AvailabilityWindow, Weekday } from '@/services/menu/availability';
 
@@ -69,6 +70,8 @@ export default function AdminMenuPage() {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<MenuItemRow | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyItem, setHistoryItem] = useState<{ id: string; name: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [uploading, setUploading] = useState(false);
   // Images stored while the form is open.
@@ -269,7 +272,17 @@ export default function AdminMenuPage() {
             Configure dishes, prices, dietary labels, variants, add-ons, and live availability
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            onClick={() => {
+              setHistoryItem(null);
+              setHistoryOpen(true);
+            }}
+          >
+            <History className="h-4 w-4" strokeWidth={1.75} />
+            Change history
+          </Button>
           <Link
             href="/admin/categories"
             className="inline-flex h-10 items-center rounded-lg border border-[#171717]/15 bg-white px-3.5 text-xs font-medium text-[#171717] hover:bg-[#fafafa]"
@@ -305,7 +318,7 @@ export default function AdminMenuPage() {
               <button
                 type="button"
                 onClick={() => setCatFilter('ALL')}
-                className={`min-h-8 rounded-lg px-3 text-xs font-medium ${
+                className={`min-h-8 rounded-lg px-3 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c2410c]/40 ${
                   catFilter === 'ALL' ? 'bg-[#171717] text-white' : 'bg-[#f4f4f5] text-[#525252]'
                 }`}
               >
@@ -316,7 +329,7 @@ export default function AdminMenuPage() {
                   key={c.id}
                   type="button"
                   onClick={() => setCatFilter(c.id)}
-                  className={`min-h-8 rounded-lg px-3 text-xs font-medium ${
+                  className={`min-h-8 rounded-lg px-3 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c2410c]/40 ${
                     catFilter === c.id ? 'bg-[#171717] text-white' : 'bg-[#f4f4f5] text-[#525252]'
                   }`}
                 >
@@ -378,6 +391,17 @@ export default function AdminMenuPage() {
                     <Button size="sm" variant="outline" onClick={() => openEdit(item)}>
                       <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
                       Edit
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setHistoryItem({ id: item.id, name: item.name });
+                        setHistoryOpen(true);
+                      }}
+                    >
+                      <History className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      History
                     </Button>
                     <Button
                       size="sm"
@@ -591,6 +615,7 @@ export default function AdminMenuPage() {
                   <input
                     required
                     placeholder="Group (e.g. Portion)"
+                    aria-label={`Customization group ${idx + 1}`}
                     value={opt.groupName}
                     onChange={(e) =>
                       setCustomizations((prev) =>
@@ -600,6 +625,7 @@ export default function AdminMenuPage() {
                     className="h-8 rounded border border-[#171717]/15 bg-white px-2"
                   />
                   <select
+                    aria-label={`Customization ${idx + 1} type`}
                     value={opt.optionType}
                     onChange={(e) =>
                       setCustomizations((prev) =>
@@ -618,6 +644,7 @@ export default function AdminMenuPage() {
                   <input
                     required
                     placeholder="Option name"
+                    aria-label={`Customization ${idx + 1} option name`}
                     value={opt.name}
                     onChange={(e) =>
                       setCustomizations((prev) =>
@@ -634,6 +661,7 @@ export default function AdminMenuPage() {
                       <input
                         type="number"
                         step="1"
+                        aria-label={`Price adjustment for customization ${idx + 1}`}
                         value={opt.priceDeltaRupees}
                         onChange={(e) =>
                           setCustomizations((prev) =>
@@ -665,7 +693,7 @@ export default function AdminMenuPage() {
                     onClick={() =>
                       setCustomizations((prev) => prev.filter((_, i) => i !== idx))
                     }
-                    className="text-[#dc2626] hover:underline inline-flex items-center gap-1"
+                    className="rounded text-[#dc2626] hover:underline inline-flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c2410c]/40"
                   >
                     <Trash2 className="h-3 w-3" strokeWidth={1.75} />
                     Remove
@@ -685,6 +713,13 @@ export default function AdminMenuPage() {
           </div>
         </form>
       </Modal>
+
+      <MenuVersionHistoryModal
+        isOpen={historyOpen}
+        onClose={() => setHistoryOpen(false)}
+        item={historyItem}
+        onRestored={loadData}
+      />
     </div>
   );
 }

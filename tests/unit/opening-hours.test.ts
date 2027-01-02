@@ -103,6 +103,21 @@ describe('isRestaurantOpen', () => {
     expect(at(hours, IST, '2026-12-21T12:00:00+05:30')).toBe(false);
   });
 
+  it('uses the restaurant-local date and suppresses a previous night on closed dates', () => {
+    const hours = { mon: '18:00-02:00', tue: '09:00-23:00', '2026-12-22': 'closed' };
+    expect(at(hours, IST, '2026-12-21T18:29:59Z')).toBe(true);
+    expect(at(hours, IST, '2026-12-21T18:30:00Z')).toBe(false);
+    expect(at(hours, IST, '2026-12-22T06:30:00Z')).toBe(false);
+    expect(at(hours, NEW_YORK, '2026-12-22T03:30:00Z')).toBe(true);
+  });
+
+  it('replaces the whole day and restores the weekly schedule the next day', () => {
+    const hours = { ...buildRestaurant().opening_hours, '2026-12-21': '06:00-11:00' };
+    expect(at(hours, IST, '2026-12-21T06:00:00+05:30')).toBe(true);
+    expect(at(hours, IST, '2026-12-21T11:00:00+05:30')).toBe(false);
+    expect(at(hours, IST, '2026-12-22T12:00:00+05:30')).toBe(true);
+  });
+
   it('is closed for an unusable timezone or clock', () => {
     const hours = buildRestaurant().opening_hours;
     for (const zone of ['', 'Mars/Olympus', undefined, null] as string[]) {
@@ -125,6 +140,17 @@ describe('public open state', () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-21T12:00:00+05:30') });
     mocks.cookie.mockResolvedValue({ tableSessionId: 'session' });
     return () => vi.useRealTimers();
+  });
+
+  it('shares only today’s exception with diners and public menu visitors', async () => {
+    setRestaurant({ opening_hours: {
+      ...buildRestaurant().opening_hours, '2026-12-21': 'closed', '2026-12-22': '07:00-18:00',
+    } });
+    const restaurant = await getPublicRestaurantBySlug('test-restaurant-1');
+    expect(restaurant).toMatchObject({ isOpen: false, hoursException: 'closed' });
+    expect(restaurant?.openingHours).toEqual(buildRestaurant().opening_hours);
+    expect((await getValidatedDiningContext())?.restaurant)
+      .toMatchObject({ isOpen: false, hoursException: 'closed' });
   });
 
   it.each([

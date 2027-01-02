@@ -19,7 +19,7 @@ import {
   setTableAvailabilitySchema,
   updateTableSchema,
 } from '@/lib/validations/schemas';
-import { isRestaurantOpen } from '@/services/restaurants/opening-hours';
+import { getOpeningStatus } from '@/services/restaurants/opening-hours';
 import { stripPromoOnlyRulesForCustomer } from '@/services/orders/promo-codes';
 import type {
   DbOrderRow,
@@ -585,7 +585,7 @@ export async function getValidatedDiningContext() {
       phone: restaurant.phone,
       currency: restaurant.currency,
       languageConfig: restaurant.languageConfig,
-      isOpen: isRestaurantOpen(restaurant.openingHours, restaurant.timezone),
+      ...getOpeningStatus(restaurant.openingHours, restaurant.timezone),
       taxConfig: stripPromoOnlyRulesForCustomer(restaurant.taxConfig),
       paymentConfig: {
         allowCash: restaurant.paymentConfig.allowCash,

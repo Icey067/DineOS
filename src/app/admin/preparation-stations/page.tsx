@@ -80,7 +80,7 @@ export default function PreparationStationsPage() {
               <input aria-label="New station name" required maxLength={80} placeholder="e.g. Hot kitchen"
                 className="rounded border border-gray-300 p-2" value={newName}
                 onChange={e=>setNewName(e.target.value)}/>
-              <button disabled={busy} type="submit" className="rounded bg-orange-700 px-4 py-2 font-medium text-white disabled:opacity-50">Add station</button>
+              <button disabled={busy} type="submit" className="rounded bg-orange-700 px-4 py-2 font-medium text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c2410c]/40">Add station</button>
             </form>
             <p className="text-xs text-gray-600">Unassigned dishes route to the first active station by display order. With no active stations, the original kitchen queue remains unchanged.</p>
             {config.stations.map(station=>{
@@ -103,7 +103,7 @@ export default function PreparationStationsPage() {
                 </label>
                 <button disabled={busy} type="button"
                   onClick={()=>void send(`/api/admin/preparation-stations/${station.id}`,'PATCH',draft)}
-                  className="rounded bg-[#171717] px-3 py-2 text-sm font-medium text-white disabled:opacity-50">
+                  className="rounded bg-[#171717] px-3 py-2 text-sm font-medium text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c2410c]/40">
                   Save
                 </button>
               </div>;

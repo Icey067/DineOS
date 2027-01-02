@@ -138,7 +138,7 @@ export default function AdminAnalyticsPage() {
             type="button"
             onClick={exportCsv}
             disabled={!exportable}
-            className="rounded-lg border border-[#171717]/10 bg-white px-3 py-1.5 text-xs font-medium text-[#171717] disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-lg border border-[#171717]/10 bg-white px-3 py-1.5 text-xs font-medium text-[#171717] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c2410c]/40"
           >
             Export CSV
           </button>
@@ -156,7 +156,7 @@ export default function AdminAnalyticsPage() {
                 key={r.id}
                 type="button"
                 onClick={() => setRange(r.id)}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c2410c]/40 ${
                   range === r.id ? 'bg-white text-[#171717] shadow-xs' : 'text-[#525252]'
                 }`}
               >
@@ -197,7 +197,7 @@ export default function AdminAnalyticsPage() {
               type="button"
               disabled={Boolean(validateCustomRange(customStart, customEnd))}
               onClick={() => setAppliedCustom({ start: customStart, end: customEnd })}
-              className="rounded-lg bg-[#171717] px-3 py-1.5 text-xs font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
+              className="rounded-lg bg-[#171717] px-3 py-1.5 text-xs font-medium text-white disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c2410c]/40"
             >
               Apply range
             </button>

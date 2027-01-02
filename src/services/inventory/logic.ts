@@ -1,3 +1,5 @@
+import { localDateBounds } from '@/services/analytics/logic';
+
 export interface RecipeIngredientRequirement {
   ingredientId: string;
   quantityRequired: number;
@@ -172,13 +174,15 @@ function parseDateOnly(value: string, label: string): Date {
 }
 
 /**
- * Validate the optional movement-export date range. Bounds are whole UTC
- * days: `from` is inclusive, `to` covers its full day via an exclusive
- * next-day bound, so a movement late on the `to` date is still included.
+ * Validate the optional movement-export date range. Bounds are whole days in
+ * the restaurant's time zone: `from` is inclusive, `to` covers its full day via
+ * an exclusive next-day bound, so a movement late on the `to` date is still
+ * included.
  */
 export function parseMovementExportRange(
   from: string | null | undefined,
-  to: string | null | undefined
+  to: string | null | undefined,
+  timeZone: string
 ): MovementExportRange {
   const fromLabel = from?.trim() ? from.trim() : null;
   const toLabel = to?.trim() ? to.trim() : null;
@@ -188,10 +192,7 @@ export function parseMovementExportRange(
     throw new RangeError('from must be on or before to');
   }
   return {
-    fromIso: fromDate ? fromDate.toISOString() : null,
-    toExclusiveIso: toDate
-      ? new Date(toDate.getTime() + 24 * 60 * 60 * 1000).toISOString()
-      : null,
+    ...localDateBounds(fromLabel, toLabel, timeZone),
     fromLabel,
     toLabel,
   };

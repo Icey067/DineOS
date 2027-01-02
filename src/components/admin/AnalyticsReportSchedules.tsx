@@ -125,7 +125,7 @@ export function AnalyticsReportSchedules() {
           </div>
         </fieldset>
         <div className="md:col-span-2">
-          <button disabled={busy || !recipientMemberId || reportTypes.length === 0} className="rounded-lg bg-[#171717] px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
+          <button disabled={busy || !recipientMemberId || reportTypes.length === 0} className="rounded-lg bg-[#171717] px-4 py-2 text-sm font-medium text-white disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c2410c]/40">
             {busy ? 'Saving…' : editingId ? 'Save changes' : 'Create schedule'}
           </button>
         </div>
@@ -141,9 +141,9 @@ export function AnalyticsReportSchedules() {
             <p className="text-xs text-[#737373]">Next run: {new Date(schedule.next_run_at).toLocaleString()} · {schedule.is_active ? 'Active' : 'Paused'}</p>
           </div>
           <div className="flex gap-2">
-            <button disabled={busy} onClick={() => { setEditingId(schedule.id); setFrequency(schedule.frequency); setSendTime(schedule.send_time.slice(0, 5)); setWeekday(schedule.weekday || 1); setMonthDay(schedule.month_day || 1); setPeriodDays(schedule.period_days); setReportTypes(schedule.report_types); setRecipientMemberId(schedule.recipient?.memberId || ''); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="rounded-lg border px-3 py-2 text-sm">Edit</button>
-            <button disabled={busy} onClick={() => void act(schedule.id, schedule.is_active ? 'PAUSE' : 'RESUME')} className="rounded-lg border px-3 py-2 text-sm">{schedule.is_active ? 'Pause' : 'Resume'}</button>
-            <button disabled={busy} onClick={() => { if (window.confirm('Delete this report schedule?')) void act(schedule.id, 'DELETE'); }} className="rounded-lg border border-red-200 px-3 py-2 text-sm text-red-700">Delete</button>
+            <button disabled={busy} onClick={() => { setEditingId(schedule.id); setFrequency(schedule.frequency); setSendTime(schedule.send_time.slice(0, 5)); setWeekday(schedule.weekday || 1); setMonthDay(schedule.month_day || 1); setPeriodDays(schedule.period_days); setReportTypes(schedule.report_types); setRecipientMemberId(schedule.recipient?.memberId || ''); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="rounded-lg border px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c2410c]/40">Edit</button>
+            <button disabled={busy} onClick={() => void act(schedule.id, schedule.is_active ? 'PAUSE' : 'RESUME')} className="rounded-lg border px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c2410c]/40">{schedule.is_active ? 'Pause' : 'Resume'}</button>
+            <button disabled={busy} onClick={() => { if (window.confirm('Delete this report schedule?')) void act(schedule.id, 'DELETE'); }} className="rounded-lg border border-red-200 px-3 py-2 text-sm text-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c2410c]/40">Delete</button>
           </div>
         </article>)}
     </section>

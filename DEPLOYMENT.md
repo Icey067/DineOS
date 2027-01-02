@@ -22,6 +22,8 @@
    - Site URL: `https://your-domain.com`
    - Redirect URLs: `https://your-domain.com/api/auth/callback` and `https://your-domain.com/forgot-password`
 
+4. Confirm the backup plan and run the checks in [Database backup and recovery](./docs/BACKUP_RECOVERY.md).
+
 ## 3. Environment Variables (Vercel)
 
 Generate cryptographic keys before deploying:

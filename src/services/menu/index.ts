@@ -7,6 +7,20 @@ import { menuImageId } from '@/lib/menu-images';
 import { getMenuAvailability } from '@/services/menu/availability';
 import { removeUnusedMenuImages } from '@/services/menu/images';
 import {
+  buildMenuItemSnapshot,
+  classifyMenuUpdateAction,
+  diffMenuSnapshots,
+} from '@/services/menu/versions';
+import {
+  listMenuItemVersions,
+  listRestaurantMenuHistory,
+  loadMenuItemSnapshot,
+  recordMenuItemVersion,
+  restoreMenuItemVersion,
+} from '@/services/menu/version-store';
+
+export { listMenuItemVersions, listRestaurantMenuHistory, restoreMenuItemVersion };
+import {
   menuCategorySchema,
   menuItemSchema,
   reorderCategoriesSchema,
@@ -405,7 +419,7 @@ export async function createMenuItem(
     );
   }
 
-  return {
+  const createdItem = {
     ...mapMenuItem({
       ...rpcRes.item,
       is_available: input.isAvailable,
@@ -413,6 +427,22 @@ export async function createMenuItem(
     }),
     customizations: (rpcRes.customizations ?? []).map(mapCustomization),
   };
+
+  const afterSnapshot = buildMenuItemSnapshot({
+    ...createdItem,
+    isArchived: false,
+  });
+  await recordMenuItemVersion(db, actor, {
+    itemId: createdItem.id,
+    auditAction: 'MENU_ITEM_CREATED',
+    changeType: 'CREATE',
+    before: null,
+    after: afterSnapshot,
+    changedFields: diffMenuSnapshots(null, afterSnapshot),
+    ipAddress,
+  });
+
+  return createdItem;
 }
 
 export async function updateMenuItem(
@@ -427,18 +457,9 @@ export async function updateMenuItem(
   }
   const input = parsed.data;
   const db = requireSupabaseDb();
+  const beforeLoaded = await loadMenuItemSnapshot(db, actor.restaurantId, itemId);
   const previousImage =
-    input.imageUrl === undefined
-      ? null
-      : unwrapMaybe(
-          await db
-            .from('menu_items')
-            .select('image_url')
-            .eq('restaurant_id', actor.restaurantId)
-            .eq('id', itemId)
-            .maybeSingle<Pick<DbMenuItemRow, 'image_url'>>(),
-          'previousMenuItemImage'
-        )?.image_url;
+    input.imageUrl === undefined ? null : beforeLoaded?.row.image_url;
 
   const rpcRes = unwrapData<{
     item: DbMenuItemRow;
@@ -485,10 +506,30 @@ export async function updateMenuItem(
     await removeUnusedMenuImages(actor.restaurantId, [previousImageId]);
   }
 
-  return {
+  const updatedItem = {
     ...mapMenuItem({ ...rpcRes.item, availability_windows: availabilityWindows }),
     customizations: (rpcRes.customizations ?? []).map(mapCustomization),
   };
+
+  const afterSnapshot = buildMenuItemSnapshot({
+    ...updatedItem,
+    isArchived: false,
+  });
+  const changedFields = diffMenuSnapshots(beforeLoaded?.snapshot ?? null, afterSnapshot);
+  if (changedFields.length > 0) {
+    const classified = classifyMenuUpdateAction(changedFields);
+    await recordMenuItemVersion(db, actor, {
+      itemId: updatedItem.id,
+      auditAction: classified.auditAction,
+      changeType: classified.changeType,
+      before: beforeLoaded?.snapshot ?? null,
+      after: afterSnapshot,
+      changedFields,
+      ipAddress,
+    });
+  }
+
+  return updatedItem;
 }
 
 export async function archiveMenuItem(
@@ -498,18 +539,11 @@ export async function archiveMenuItem(
 ) {
   const db = requireSupabaseDb();
 
-  const existing = unwrapMaybe(
-    await db
-      .from('menu_items')
-      .select('*')
-      .eq('id', itemId)
-      .eq('restaurant_id', actor.restaurantId)
-      .eq('is_archived', false)
-      .maybeSingle<DbMenuItemRow>(),
-    'findMenuItemToArchive'
-  );
+  const existingLoaded = await loadMenuItemSnapshot(db, actor.restaurantId, itemId);
+  const existing =
+    existingLoaded && !existingLoaded.row.is_archived ? existingLoaded.row : null;
 
-  if (!existing) {
+  if (!existing || !existingLoaded) {
     throw new DomainError('Menu item not found.', 404);
   }
 
@@ -536,5 +570,21 @@ export async function archiveMenuItem(
     'archiveMenuItemAudit'
   );
 
-  return mapMenuItem(archivedRow);
+  const archivedModel = mapMenuItem(archivedRow);
+  const afterSnapshot = buildMenuItemSnapshot({
+    ...archivedModel,
+    isArchived: true,
+    customizations: existingLoaded.snapshot.customizations,
+  });
+  await recordMenuItemVersion(db, actor, {
+    itemId: existing.id,
+    auditAction: 'MENU_ITEM_ARCHIVED',
+    changeType: 'DELETE',
+    before: existingLoaded.snapshot,
+    after: afterSnapshot,
+    changedFields: diffMenuSnapshots(existingLoaded.snapshot, afterSnapshot),
+    ipAddress,
+  });
+
+  return archivedModel;
 }

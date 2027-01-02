@@ -7,6 +7,7 @@ import {
   BellRing,
   CalendarDays,
   ClipboardList,
+  ClipboardCheck,
   ClipboardPenLine,
   LifeBuoy,
   Clock3,
@@ -43,6 +44,7 @@ export function StaffShell({
   const navItems = [
     { href: '/staff/schedule', label: 'My schedule', icon: CalendarDays },
     { href: '/staff/handovers', label: 'Shift handover', icon: ClipboardPenLine },
+    { href: '/staff/checklists', label: 'Checklists', icon: ClipboardCheck },
     { href: '/staff', label: 'Floor Grid', icon: LayoutGrid },
     { href: '/staff/tables', label: 'Tables', icon: Table2 },
     { href: '/staff/reservations', label: 'Reservations', icon: CalendarDays },

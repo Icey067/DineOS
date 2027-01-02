@@ -1,5 +1,9 @@
 import 'server-only';
 import { createClient, type PostgrestError, type SupabaseClient } from '@supabase/supabase-js';
+import {
+  DatabaseDiagnosticError,
+  reportApplicationError,
+} from '@/lib/diagnostics/error-reporter';
 import { parseRpcDomainError, ServiceUnavailableError } from '@/lib/errors';
 
 export { ServiceUnavailableError };
@@ -59,11 +63,15 @@ export function throwSupabaseError(error: PostgrestError, context = 'database'):
   if (domainErr) {
     throw domainErr;
   }
-  console.error(`[DineOS Supabase Error:${context}]`, {
-    code: error.code,
-    message: error.message,
+  const dbError = new DatabaseDiagnosticError(context, error.code);
+  reportApplicationError(dbError, {
+    operation: `database.${context}`,
+    metadata: {
+      code: error.code,
+      detail: error.message,
+    },
   });
-  throw new Error(`Database operation failed (${context}).`);
+  throw dbError;
 }
 
 export function unwrapData<T>(

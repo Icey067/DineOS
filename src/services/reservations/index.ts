@@ -2,6 +2,7 @@ import 'server-only';
 import type { ActiveMembershipContext } from '@/lib/auth/session';
 import { requireSupabaseDb, unwrapData, unwrapList, unwrapMaybe } from '@/lib/db';
 import { DomainError } from '@/lib/errors';
+import { bookingSlotsSchema } from '@/lib/validations/schemas';
 import { bookingInputSchema, dateQueryBounds, restaurantDate, type BookingKind, type BookingStatus } from './logic';
 import { estimateWaitRange, sortWaitlist, waitingMinutes } from './waitlist-logic';
 
@@ -50,6 +51,22 @@ export async function listBookings(restaurantId: string, filter: { date?: string
     bookings: rows.filter(row => restaurantDate(row.starts_at, restaurant.timezone) === date)
       .map(mapBooking),
   };
+}
+
+export async function listBookingSlots(restaurantId: string, raw: unknown) {
+  const parsed = bookingSlotsSchema.safeParse(raw);
+  if (!parsed.success) throw new DomainError('Invalid booking slot request.', 400);
+  const { date, tableId, durationMinutes, editId } = parsed.data;
+  return unwrapData<string[]>(
+    await requireSupabaseDb().rpc('rpc_floor_booking_slots', {
+      p_restaurant_id: restaurantId,
+      p_date: date,
+      p_table_id: tableId,
+      p_minutes: durationMinutes,
+      p_edit_id: editId ?? null,
+    }),
+    'listBookingSlots'
+  );
 }
 
 export async function changeBooking(actor: ActiveMembershipContext, id: string | null, action: string, raw: unknown) {

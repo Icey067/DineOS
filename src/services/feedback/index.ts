@@ -4,6 +4,7 @@ import { DomainError } from '@/lib/errors';
 import { mapFeedback, mapOrder } from '@/lib/supabase/mappers';
 import { submitFeedbackSchema } from '@/lib/validations/schemas';
 import { createOrTouchAlert } from '@/services/alerts';
+import { getRestaurantDateBounds } from '@/services/analytics';
 import {
   computeFeedbackAnalytics,
   validateFeedbackEligibility,
@@ -305,17 +306,9 @@ export async function listAdminFeedback(
   const db = requireSupabaseDb();
   let query = db.from('feedback').select('*').eq('restaurant_id', restaurantId);
 
-  if (filters?.from) {
-    const dt = new Date(filters.from);
-    if (!Number.isNaN(dt.getTime())) query = query.gte('created_at', dt.toISOString());
-  }
-  if (filters?.to) {
-    const dt = new Date(filters.to);
-    if (!Number.isNaN(dt.getTime())) {
-      dt.setHours(23, 59, 59, 999);
-      query = query.lte('created_at', dt.toISOString());
-    }
-  }
+  const bounds = await getRestaurantDateBounds(restaurantId, filters?.from, filters?.to);
+  if (bounds.fromIso) query = query.gte('created_at', bounds.fromIso);
+  if (bounds.toExclusiveIso) query = query.lt('created_at', bounds.toExclusiveIso);
   if (filters?.complaintsOnly) {
     query = query.eq('is_complaint', true);
   }

@@ -19,6 +19,7 @@ const tables = vi.hoisted(() => ({
   inventory: [] as Row[],
   stock_movements: [] as Row[],
   profiles: [] as Row[],
+  restaurants: [{ id: 'rest-1', timezone: 'UTC' }] as Row[],
   rpc: vi.fn(),
 }));
 
@@ -62,6 +63,9 @@ vi.mock('@/lib/db', () => {
     returns() {
       return this;
     }
+    async maybeSingle() {
+      return { data: this.rows.find((row) => this.filters.every((f) => f(row))) ?? null, error: null };
+    }
     then(resolve: (v: { data: Row[]; error: null }) => void) {
       let out = this.rows.filter((row) => this.filters.every((f) => f(row)));
       for (const { col, ascending } of [...this.orders].reverse()) {
@@ -76,7 +80,7 @@ vi.mock('@/lib/db', () => {
 
   return {
     requireSupabaseDb: () => ({
-      from: (table: 'ingredients' | 'inventory' | 'stock_movements' | 'profiles') =>
+      from: (table: 'ingredients' | 'inventory' | 'stock_movements' | 'profiles' | 'restaurants') =>
         new Query(tables[table]),
       rpc: tables.rpc,
     }),
@@ -375,7 +379,7 @@ describe('inventory CSV builders', () => {
   });
 
   it('parses whole-day ranges and filters on the bounds', () => {
-    const range = parseMovementExportRange('2026-12-20', '2026-12-21');
+    const range = parseMovementExportRange('2026-12-20', '2026-12-21', 'UTC');
     expect(range.fromIso).toBe('2026-12-20T00:00:00.000Z');
     expect(range.toExclusiveIso).toBe('2026-12-22T00:00:00.000Z');
     const rows = [
@@ -385,7 +389,15 @@ describe('inventory CSV builders', () => {
       { timestamp: '2026-12-22T00:00:00.000Z' },
     ];
     expect(filterMovementsByRange(rows, range)).toHaveLength(2);
-    expect(() => parseMovementExportRange('2026-02-30', null)).toThrow('valid calendar date');
+    expect(() => parseMovementExportRange('2026-02-30', null, 'UTC')).toThrow('valid calendar date');
+  });
+
+  it("uses whole days in the restaurant's time zone", () => {
+    const range = parseMovementExportRange('2026-12-20', '2026-12-21', 'Asia/Kolkata');
+    expect(range.fromIso).toBe('2026-12-19T18:30:00.000Z');
+    expect(range.toExclusiveIso).toBe('2026-12-21T18:30:00.000Z');
+    expect(range.fromLabel).toBe('2026-12-20');
+    expect(range.toLabel).toBe('2026-12-21');
   });
 
   it('builds stable descriptive filenames', () => {

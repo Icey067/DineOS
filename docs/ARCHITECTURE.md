@@ -204,14 +204,17 @@ and the restaurant's IANA `timezone`, never the server or browser timezone:
   A closing time earlier than the opening time runs into the next day.
 - A day that is missing, malformed or has equal times is closed, and so is a
   restaurant with an invalid timezone. A window is always shorter than 24 hours.
+- A local `YYYY-MM-DD` key in the same JSON object replaces that date's entire
+  schedule. Its value is `closed` or one same-day interval. Weekly overnight
+  windows stop at midnight before an exception. A missing date uses weekly rules.
 - Reservations apply the same rules in SQL (`floor_within_hours`).
   `tests/integration/opening-hours.test.ts` checks that both agree, including
   around clock changes, so change them together.
 
 The check runs after the idempotency lookup, so a retry of an order placed before
 closing returns that order. Existing orders are not touched at closing time.
-The customer menu and cart show a notice from `restaurant.isOpen`; this is
-information only, and the server check decides.
+The customer menu and cart display `restaurant.isOpen` and today's
+`hoursException`. The server checks the current schedule when an order is placed.
 
 ## Payments and webhooks
 

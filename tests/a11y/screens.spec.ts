@@ -231,6 +231,124 @@ test.describe('admin', () => {
     await check(page, 'admin-menu');
   });
 
+  test('admin shell keyboard navigation', async ({ page }) => {
+    await page.goto('/admin/tables');
+    await expect(page.getByText('Table T1').first()).toBeVisible();
+    await expect(
+      page.getByRole('navigation', { name: 'Admin navigation' }).getByRole('link', { name: 'Tables' })
+    ).toHaveAttribute('aria-current', 'page');
+
+    const bell = page.getByRole('button', { name: /Notifications,/ });
+    await bell.focus();
+    await page.keyboard.press('Enter');
+    const panel = page.getByRole('region', { name: 'Notifications' });
+    await expect(panel).toBeVisible();
+    await expect(panel).toBeFocused();
+    await check(page, 'admin-notifications');
+    await page.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
+    await expect(bell).toBeFocused();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const menuButton = page.getByRole('button', { name: 'Open navigation' });
+    await menuButton.focus();
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog', { name: 'Navigation' });
+    await expect(dialog).toBeVisible();
+    await check(page, 'admin-mobile-nav');
+
+    const drawerBell = dialog.getByRole('button', { name: /Notifications,/ });
+    await drawerBell.focus();
+    await page.keyboard.press('Enter');
+    const drawerPanel = dialog.getByRole('region', { name: 'Notifications' });
+    await expect(drawerPanel).toBeVisible();
+    await expect(drawerPanel).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(drawerPanel).toBeHidden();
+    await expect(drawerBell).toBeFocused();
+    await expect(dialog).toBeVisible();
+
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(menuButton).toBeFocused();
+  });
+
+  test('orders', async ({ page }) => {
+    await page.goto('/admin/orders');
+    await expect(page.getByText('#42')).toBeVisible();
+    await check(page, 'admin-orders');
+  });
+
+  test('payments', async ({ page }) => {
+    await page.goto('/admin/payments');
+    await expect(page.getByText('pay_test_1')).toBeVisible();
+    await check(page, 'admin-payments');
+  });
+
+  test('alerts', async ({ page }) => {
+    await page.goto('/admin/alerts');
+    await expect(page.getByText('Basmati rice below reorder level')).toBeVisible();
+    await check(page, 'admin-alerts');
+  });
+
+  test('staff', async ({ page }) => {
+    await page.goto('/admin/staff');
+    await expect(page.getByText('Test Waiter')).toBeVisible();
+    await check(page, 'admin-staff');
+  });
+
+  test('payment reconciliation', async ({ page }) => {
+    await page.goto('/admin/payment-reconciliation');
+    await expect(page.getByText('Transactions (1)')).toBeVisible();
+    await check(page, 'admin-payment-reconciliation');
+  });
+
+  test('inventory and wastage', async ({ page }) => {
+    await page.goto('/admin/inventory');
+    await expect(page.getByText('Basmati rice').first()).toBeVisible();
+    await check(page, 'admin-inventory');
+
+    await page.goto('/admin/inventory/wastage');
+    await expect(page.getByText('Wastage movement history')).toBeVisible();
+    await check(page, 'admin-wastage');
+  });
+
+  test('analytics', async ({ page }) => {
+    await page.goto('/admin/analytics');
+    await expect(page.getByText('Net collected').first()).toBeVisible();
+    await check(page, 'admin-analytics');
+  });
+
+  test('preparation stations', async ({ page }) => {
+    await page.goto('/admin/preparation-stations');
+    await expect(page.getByText('Hot kitchen')).toBeVisible();
+    await check(page, 'admin-preparation-stations');
+  });
+
+  test('promo codes', async ({ page }) => {
+    await page.goto('/admin/promo-codes');
+    await expect(page.getByText('WELCOME10')).toBeVisible();
+    await check(page, 'admin-promo-codes');
+  });
+
+  test('scheduled analytics reports', async ({ page }) => {
+    await page.goto('/admin/analytics/reports');
+    await expect(page.getByText('Weekly · 09:00 · 7 day report')).toBeVisible();
+    await check(page, 'admin-analytics-reports');
+  });
+
+  test('replenishment suggestions', async ({ page }) => {
+    await page.goto('/admin/procurement/replenishment');
+    await expect(page.getByText('Basmati rice')).toBeVisible();
+    await check(page, 'admin-replenishment');
+  });
+
+  test('audit logs', async ({ page }) => {
+    await page.goto('/admin/audit-logs');
+    await expect(page.getByRole('table').getByText('menu.item.update')).toBeVisible();
+    await check(page, 'admin-audit-logs');
+  });
+
   test('stocktake counting and posting', async ({ page }) => {
     await page.goto('/admin/inventory/stocktakes');
     await page.getByRole('button', { name: 'Continue stocktake' }).click();

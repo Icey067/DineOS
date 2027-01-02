@@ -10,6 +10,7 @@ import {
   mapReceipt,
   mapRestaurant,
 } from '@/lib/supabase/mappers';
+import { assertValidDateFilters, getRestaurantDateBounds } from '@/services/analytics';
 import { resolveReceiptDocumentType } from '@/services/payments/logic';
 import type {
   DbOrderItemRow,
@@ -245,19 +246,9 @@ export async function listReceiptsForAdmin(
   const db = requireSupabaseDb();
   let query = db.from('receipts').select('*').eq('restaurant_id', restaurantId);
 
-  if (filters?.from) {
-    const fromDt = new Date(filters.from);
-    if (!Number.isNaN(fromDt.getTime())) {
-      query = query.gte('generated_at', fromDt.toISOString());
-    }
-  }
-  if (filters?.to) {
-    const toDt = new Date(filters.to);
-    if (!Number.isNaN(toDt.getTime())) {
-      toDt.setHours(23, 59, 59, 999);
-      query = query.lte('generated_at', toDt.toISOString());
-    }
-  }
+  const bounds = await getRestaurantDateBounds(restaurantId, filters?.from, filters?.to);
+  if (bounds.fromIso) query = query.gte('generated_at', bounds.fromIso);
+  if (bounds.toExclusiveIso) query = query.lt('generated_at', bounds.toExclusiveIso);
 
   const rows = unwrapList(
     await query.order('generated_at', { ascending: false }).limit(100).returns<DbReceiptRow[]>(),
@@ -279,6 +270,8 @@ export async function listReceiptsForCustomer(
   requester: Omit<ReceiptRequester, 'staffRestaurantId'>,
   filters?: { search?: string; from?: string; to?: string }
 ) {
+  // Check the dates first, so a customer without orders gets the same error.
+  assertValidDateFilters(filters?.from, filters?.to);
   const db = requireSupabaseDb();
 
   const candidateOrderIds = new Set<string>();
@@ -327,23 +320,43 @@ export async function listReceiptsForCustomer(
   await Promise.all(lookups);
   if (candidateOrderIds.size === 0) return [];
 
-  let query = db.from('receipts').select('*').in('order_id', Array.from(candidateOrderIds));
-  if (filters?.from) {
-    const fromDt = new Date(filters.from);
-    if (!Number.isNaN(fromDt.getTime())) query = query.gte('generated_at', fromDt.toISOString());
-  }
-  if (filters?.to) {
-    const toDt = new Date(filters.to);
-    if (!Number.isNaN(toDt.getTime())) {
-      toDt.setHours(23, 59, 59, 999);
-      query = query.lte('generated_at', toDt.toISOString());
-    }
-  }
+  const receiptsQuery = () =>
+    db.from('receipts').select('*').in('order_id', Array.from(candidateOrderIds));
+  const newest = async (query: ReturnType<typeof receiptsQuery>) =>
+    unwrapList(
+      await query.order('generated_at', { ascending: false }).limit(60).returns<DbReceiptRow[]>(),
+      'listReceiptsForCustomer'
+    );
 
-  const rows = unwrapList(
-    await query.order('generated_at', { ascending: false }).limit(60).returns<DbReceiptRow[]>(),
-    'listReceiptsForCustomer'
-  ).map(mapReceipt);
+  let receiptRows: DbReceiptRow[];
+  if (filters?.from || filters?.to) {
+    // One customer can have receipts from restaurants in different time zones.
+    const restaurantRows = unwrapList(
+      await db
+        .from('orders')
+        .select('restaurant_id')
+        .in('id', Array.from(candidateOrderIds))
+        .returns<Array<{ restaurant_id: string }>>(),
+      'custReceiptsRestaurants'
+    );
+    const restaurantIds = Array.from(new Set(restaurantRows.map((row) => row.restaurant_id)));
+    const perRestaurant = await Promise.all(
+      restaurantIds.map(async (restaurantId) => {
+        const bounds = await getRestaurantDateBounds(restaurantId, filters.from, filters.to);
+        let query = receiptsQuery().eq('restaurant_id', restaurantId);
+        if (bounds.fromIso) query = query.gte('generated_at', bounds.fromIso);
+        if (bounds.toExclusiveIso) query = query.lt('generated_at', bounds.toExclusiveIso);
+        return newest(query);
+      })
+    );
+    receiptRows = perRestaurant
+      .flat()
+      .sort((a, b) => Date.parse(b.generated_at) - Date.parse(a.generated_at))
+      .slice(0, 60);
+  } else {
+    receiptRows = await newest(receiptsQuery());
+  }
+  const rows = receiptRows.map(mapReceipt);
 
   const q = filters?.search?.trim().toLowerCase();
   if (!q) return rows;

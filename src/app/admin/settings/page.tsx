@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { Badge, Button, Card, Input, Select, Spinner } from '@/components/ui/primitives';
+import { OpeningExceptions } from '@/components/admin/OpeningExceptions';
 import { useToast } from '@/components/ui/Toast';
 import { LOCALES, type Locale, type LanguageConfig } from '@/lib/i18n/locales';
 
@@ -172,6 +173,9 @@ export default function AdminSettingsPage() {
           Only restaurant owners can modify core settings, tax rates, and payment credentials.
         </div>
       )}
+
+      <OpeningExceptions timezone={form.timezone} openingHours={form.openingHours}
+        onChange={openingHours => setForm(current => current && { ...current, openingHours })} />
 
       <form onSubmit={handleSave} className="space-y-6">
         <Card className="p-6 space-y-4">

@@ -30,6 +30,16 @@ Outside the restaurant's opening hours a new order returns 409 and nothing is cr
 
 `restaurant.isOpen` in `GET /api/customer/menu` and `dining.restaurant.isOpen` in `GET /api/customer/context` report the same state. `canOrder` only says whether the diner has an active table session.
 
+### Opening exceptions and booking slots
+
+`PATCH /api/restaurants/opening-exceptions` uses the active restaurant. Send the restaurant timezone and the current exception as `previous`, or null when creating one. Set `window` to `closed`, a same-day `HH:MM-HH:MM` interval or null to remove an override. Conflicting updates return 409.
+
+```json
+{ "date": "2035-06-01", "timezone": "Asia/Kolkata", "previous": null, "window": "10:00-16:00" }
+```
+
+`GET /api/staff/bookings/slots` takes `date`, `tableId`, `durationMinutes` and an optional `editId` to exclude the booking being edited. Suggestions are local start times. Booking writes recheck hours and table holds. The customer menu and context expose today's `hoursException` as the interval, `closed` or null.
+
 ### Kitchen ticket printing
 
 Use `GET /api/kitchen/orders/[orderId]/print` for a preview. Include `stationTicketId` for routed orders. The response contains only kitchen details and a `printed` flag. The preview does not create an audit event.

@@ -43,6 +43,54 @@ export interface AnalyticsInput {
   range?: { from: Date; to: Date };
 }
 
+export function aggregateAdminOverviewMetrics(input: {
+  orders: Array<{ status: string; paymentStatus: string; totalAmountPaise: number }>;
+  payments: Array<{ amountPaise: number; refundedAmountPaise: number; status: string }>;
+  lowStockCount: number;
+  feedbackRatings: number[];
+}) {
+  const validOrders = input.orders.filter((order) => order.status !== 'CANCELLED');
+  const pendingOrdersCount = input.orders.filter((order) =>
+    ['PLACED', 'ACCEPTED', 'PREPARING', 'READY'].includes(order.status)
+  ).length;
+  const pendingPaymentOrders = validOrders.filter((order) => order.paymentStatus !== 'SUCCESS');
+  const validOrderValueSum = validOrders.reduce(
+    (sum, order) => sum + order.totalAmountPaise,
+    0
+  );
+  const verifiedRevenuePaise = input.payments
+    .filter((payment) => ['SUCCESS', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(payment.status))
+    .reduce(
+      (sum, payment) =>
+        sum + Math.max(0, payment.amountPaise - (payment.refundedAmountPaise || 0)),
+      0
+    );
+  const averageRating =
+    input.feedbackRatings.length > 0
+      ? Number(
+          (
+            input.feedbackRatings.reduce((sum, rating) => sum + rating, 0) /
+            input.feedbackRatings.length
+          ).toFixed(1)
+        )
+      : null;
+
+  return {
+    todayRevenuePaise: verifiedRevenuePaise,
+    todayOrders: input.orders.length,
+    averageOrderValuePaise:
+      validOrders.length > 0 ? Math.round(validOrderValueSum / validOrders.length) : 0,
+    pendingOrdersCount,
+    pendingPaymentsCount: pendingPaymentOrders.length,
+    pendingPaymentsAmountPaise: pendingPaymentOrders.reduce(
+      (sum, order) => sum + order.totalAmountPaise,
+      0
+    ),
+    lowStockCount: input.lowStockCount,
+    averageRating,
+  };
+}
+
 // Intl formatters are expensive to construct and aggregation calls these
 // per order/payment row, so cache one formatter per timezone.
 const hourFormatters = new Map<string, Intl.DateTimeFormat>();
@@ -391,6 +439,9 @@ export function startOfDayInTimeZone(dateOnly: string, timeZone: string): Date {
     if (next === utc) break;
     utc = next;
   }
+  // Where clocks go forward at midnight, 00:00 does not exist and the loop can
+  // end an hour early, on the previous day. Use the first instant of the day.
+  if (dateOnlyInTimeZone(new Date(utc), timeZone) < dateOnly) utc += 60 * 60 * 1000;
   return new Date(utc);
 }
 
@@ -411,6 +462,28 @@ export function dateOnlyInTimeZone(instant: Date, timeZone: string): string {
 function shiftDateOnly(dateOnly: string, days: number): string {
   const [y, m, d] = dateOnly.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+export interface LocalDateBounds {
+  /** Inclusive lower bound, or null when there is no `from` date. */
+  fromIso: string | null;
+  /** Exclusive upper bound: the start of the day after `to`, or null. */
+  toExclusiveIso: string | null;
+}
+
+/**
+ * UTC query bounds for whole calendar days in `timeZone`. Query with
+ * `>= fromIso` and `< toExclusiveIso`, so adjacent ranges never overlap.
+ */
+export function localDateBounds(
+  from: string | null | undefined,
+  to: string | null | undefined,
+  timeZone: string
+): LocalDateBounds {
+  return {
+    fromIso: from ? startOfDayInTimeZone(from, timeZone).toISOString() : null,
+    toExclusiveIso: to ? startOfDayInTimeZone(shiftDateOnly(to, 1), timeZone).toISOString() : null,
+  };
 }
 
 /** Compare weekdays using the fraction of each local calendar day covered by the range.

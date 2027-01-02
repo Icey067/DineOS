@@ -14,6 +14,7 @@ import {
   upsertRecipeSchema,
 } from '@/lib/validations/schemas';
 import { createOrTouchAlert } from '@/services/alerts';
+import { getRestaurantTimeZone } from '@/services/analytics';
 import {
   buildStockMovementsCsv,
   buildStockOverviewCsv,
@@ -378,6 +379,20 @@ async function fetchAllPages<T>(
   }
 }
 
+/** Movement range in the restaurant's time zone. Invalid dates give a 400. */
+async function resolveMovementRange(
+  restaurantId: string,
+  rangeInput?: { from?: string | null; to?: string | null }
+): Promise<MovementExportRange> {
+  const hasDates = Boolean(rangeInput?.from || rangeInput?.to);
+  const timeZone = hasDates ? await getRestaurantTimeZone(restaurantId) : 'UTC';
+  try {
+    return parseMovementExportRange(rangeInput?.from, rangeInput?.to, timeZone);
+  } catch (err) {
+    throw new DomainError(err instanceof Error ? err.message : 'Invalid date range', 400);
+  }
+}
+
 /**
  * Returns immutable WASTAGE movements for one active restaurant, enriched
  * with ingredient cost and actor display names. The caller supplies the
@@ -387,12 +402,7 @@ export async function listInventoryWastageReport(
   restaurantId: string,
   rangeInput?: { from?: string | null; to?: string | null }
 ) {
-  let range: MovementExportRange;
-  try {
-    range = parseMovementExportRange(rangeInput?.from, rangeInput?.to);
-  } catch (err) {
-    throw new DomainError(err instanceof Error ? err.message : 'Invalid date range', 400);
-  }
+  const range = await resolveMovementRange(restaurantId, rangeInput);
 
   const db = requireSupabaseDb();
   const [movementRows, ingredientRows] = await Promise.all([
@@ -537,12 +547,7 @@ export async function exportInventoryCsv(
     };
   }
 
-  let range: MovementExportRange;
-  try {
-    range = parseMovementExportRange(rangeInput?.from, rangeInput?.to);
-  } catch (err) {
-    throw new DomainError(err instanceof Error ? err.message : 'Invalid date range', 400);
-  }
+  const range = await resolveMovementRange(restaurantId, rangeInput);
 
   const [movementRows, ingRows] = await Promise.all([
     fetchAllPages<DbStockMovementRow>((from, to) => {

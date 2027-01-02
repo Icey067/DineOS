@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import * as Dialog from '@radix-ui/react-dialog';
 import {
   BarChart3,
   Bell,
@@ -24,6 +25,7 @@ import {
   Table2,
   Tag,
   ClipboardPenLine,
+  ClipboardCheck,
   CalendarDays,
   CalendarClock,
   Clock3,
@@ -54,6 +56,7 @@ const ADMIN_NAV: NavItem[] = [
   { href: '/admin/attendance', label: 'Attendance', icon: Clock3 },
   { href: '/admin/schedule', label: 'Staff schedule', icon: CalendarClock },
   { href: '/admin/handovers', label: 'Shift handover', icon: ClipboardPenLine },
+  { href: '/admin/checklists', label: 'Checklists', icon: ClipboardCheck },
   { href: '/admin/inventory', label: 'Inventory', icon: Package },
   { href: '/admin/menu-margins', label: 'Menu margins', icon: BarChart3 },
   { href: '/admin/procurement', label: 'Suppliers & purchases', icon: Truck },
@@ -86,6 +89,7 @@ export function AdminShell({
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const notifTriggerRef = useRef<HTMLElement | null>(null);
   const [notifications, setNotifications] = useState<
     Array<{
       id: string;
@@ -113,6 +117,31 @@ export function AdminShell({
     return () => clearTimeout(t);
   }, [loadNotifications, pathname]);
 
+  useEffect(() => {
+    if (!notifOpen) return;
+    notifTriggerRef.current
+      ?.closest('[data-notif-scope]')
+      ?.querySelector<HTMLElement>('[data-notif-panel]')
+      ?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setNotifOpen(false);
+        notifTriggerRef.current?.focus();
+      }
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('[data-notif-panel]') || target?.closest('[data-notif-bell]')) return;
+      setNotifOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [notifOpen]);
+
   const unreadCount = notifications.filter((n) => !n.isRead).length;
 
   const markAllRead = async () => {
@@ -133,7 +162,7 @@ export function AdminShell({
   };
 
   const SidebarContent = (
-    <div className="flex h-full flex-col justify-between bg-white px-4 py-5">
+    <div data-notif-scope className="flex h-full flex-col justify-between bg-white px-4 py-5">
       <div>
         <div className="flex items-center justify-between px-2 pb-4 border-b border-[#171717]/8">
           <div className="min-w-0">
@@ -143,8 +172,13 @@ export function AdminShell({
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
+              data-notif-bell
               aria-label={`Notifications, ${unreadCount} unread`}
-              onClick={() => setNotifOpen((o) => !o)}
+              aria-expanded={notifOpen}
+              onClick={(e) => {
+                notifTriggerRef.current = e.currentTarget;
+                setNotifOpen((o) => !o);
+              }}
               className="relative rounded-md p-1.5 text-[#525252] hover:bg-[#f4f4f5]"
             >
               <Bell className="h-4 w-4" strokeWidth={1.75} />
@@ -161,7 +195,13 @@ export function AdminShell({
         </div>
 
         {notifOpen && (
-          <div className="mt-2 rounded-xl border border-[#171717]/12 bg-[#fafafa] p-3 space-y-2 text-xs">
+          <div
+            data-notif-panel
+            role="region"
+            aria-label="Notifications"
+            tabIndex={-1}
+            className="mt-2 rounded-xl border border-[#171717]/12 bg-[#fafafa] p-3 space-y-2 text-xs focus:outline-none"
+          >
             <div className="flex items-center justify-between">
               <span className="font-semibold text-[#171717]">Notifications</span>
               {unreadCount > 0 && (
@@ -188,7 +228,7 @@ export function AdminShell({
                     }`}
                   >
                     <p className="font-medium text-[#171717] truncate">{n.title}</p>
-                    <p className="text-[11px] text-[#737373]">{elapsedLabel(n.createdAt)}</p>
+                    <p className="text-[11px] text-[#525252]">{elapsedLabel(n.createdAt)}</p>
                   </Link>
                 ))}
               </div>
@@ -209,6 +249,7 @@ export function AdminShell({
                 key={item.href}
                 href={item.href}
                 onClick={() => setMobileOpen(false)}
+                aria-current={active ? 'page' : undefined}
                 className={cn(
                   'flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium transition-colors',
                   active
@@ -271,6 +312,7 @@ export function AdminShell({
   );
 
   return (
+    <Dialog.Root open={mobileOpen} onOpenChange={setMobileOpen}>
     <div className="min-h-screen bg-[#fafafa] text-[#171717] flex">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:block w-64 shrink-0 border-r border-[#171717]/8 bg-white">
@@ -281,14 +323,17 @@ export function AdminShell({
       <div className="flex-1 flex flex-col min-w-0">
         <header className="lg:hidden flex h-14 items-center justify-between border-b border-[#171717]/8 bg-white px-4">
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setMobileOpen(true)}
-              aria-label="Open navigation"
-              className="rounded-lg p-1.5 text-[#525252] hover:bg-[#f4f4f5]"
-            >
-              <Menu className="h-5 w-5" strokeWidth={1.75} />
-            </button>
+            <Dialog.Trigger asChild>
+              <button
+                type="button"
+                aria-label="Open navigation"
+                aria-expanded={mobileOpen}
+                aria-controls="admin-mobile-nav"
+                className="rounded-lg p-1.5 text-[#525252] hover:bg-[#f4f4f5]"
+              >
+                <Menu className="h-5 w-5" strokeWidth={1.75} />
+              </button>
+            </Dialog.Trigger>
             <span className="text-sm font-semibold text-[#171717]">{restaurantName}</span>
           </div>
           <span className="rounded-md bg-[#f4f4f5] px-2 py-0.5 text-xs font-medium text-[#525252]">
@@ -296,27 +341,40 @@ export function AdminShell({
           </span>
         </header>
 
-        {mobileOpen && (
-          <div className="fixed inset-0 z-50 lg:hidden flex">
-            <div className="fixed inset-0 bg-black/40" onClick={() => setMobileOpen(false)} />
-            <div className="relative z-10 w-64 max-w-[80vw] bg-white h-full shadow-xl">
+        <Dialog.Portal>
+          <Dialog.Overlay
+            className="fixed inset-0 z-50 bg-black/40 lg:hidden"
+            onClick={() => setMobileOpen(false)}
+          />
+          <Dialog.Content
+            id="admin-mobile-nav"
+            onEscapeKeyDown={(event) => {
+              if (notifOpen) event.preventDefault();
+            }}
+            className="fixed inset-y-0 left-0 z-50 w-64 max-w-[80vw] bg-white h-full shadow-xl focus:outline-none lg:hidden"
+          >
+            <Dialog.Title className="sr-only">Navigation</Dialog.Title>
+            <Dialog.Description className="sr-only">
+              Restaurant navigation menu.
+            </Dialog.Description>
+            <Dialog.Close asChild>
               <button
                 type="button"
-                onClick={() => setMobileOpen(false)}
                 aria-label="Close navigation"
                 className="absolute right-3 top-4 rounded-lg p-1 text-[#737373] hover:bg-[#f4f4f5]"
               >
                 <X className="h-4 w-4" strokeWidth={1.75} />
               </button>
-              {SidebarContent}
-            </div>
-          </div>
-        )}
+            </Dialog.Close>
+            {SidebarContent}
+          </Dialog.Content>
+        </Dialog.Portal>
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
           {children}
         </main>
       </div>
     </div>
+    </Dialog.Root>
   );
 }

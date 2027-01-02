@@ -20,6 +20,7 @@ import {
   type MenuFilterState,
   type MenuPricePreset,
 } from '@/components/customer/menu-filters';
+import { OpeningNotice } from './OpeningNotice';
 import { useToast } from '@/components/ui/Toast';
 import { useLocale } from '@/contexts/LocaleContext';
 import { localizedField, type LanguageConfig, type MenuTranslations } from '@/lib/i18n/locales';
@@ -74,6 +75,7 @@ interface MenuPayload {
     slug: string;
     address: string;
     isOpen: boolean;
+    hoursException?: string | null;
   };
   table: {
     tableNumber: string;
@@ -456,11 +458,7 @@ export function CustomerMenuClient({ initialSlug }: { initialSlug?: string }) {
         )}
       </div>
 
-      {!data.restaurant.isOpen && (
-        <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-          {t('common.restaurantClosed')}
-        </p>
-      )}
+      <OpeningNotice restaurant={data.restaurant} />
       {savedError && <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">{savedError}</p>}
       {savedState?.restaurantId === data.restaurant.id && !savedState.authenticated && (
         <p className="rounded-lg border border-[#171717]/10 bg-white p-3 text-sm text-[#525252]">

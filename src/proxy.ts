@@ -1,5 +1,6 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import { CORRELATION_ID_HEADER, resolveCorrelationId } from '@/lib/diagnostics/correlation';
 
 const STAFF_PORTAL_PREFIXES = ['/admin', '/kitchen', '/staff', '/select-restaurant'];
 
@@ -10,11 +11,16 @@ function isStaffPortalPath(pathname: string): boolean {
 }
 
 export async function proxy(request: NextRequest) {
+  const correlationId = resolveCorrelationId(request.headers);
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set(CORRELATION_ID_HEADER, correlationId);
+
   let response = NextResponse.next({
     request: {
-      headers: request.headers,
+      headers: requestHeaders,
     },
   });
+  response.headers.set(CORRELATION_ID_HEADER, correlationId);
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
@@ -36,9 +42,10 @@ export async function proxy(request: NextRequest) {
           cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
           response = NextResponse.next({
             request: {
-              headers: request.headers,
+              headers: requestHeaders,
             },
           });
+          response.headers.set(CORRELATION_ID_HEADER, correlationId);
           cookiesToSet.forEach(({ name, value, options }) =>
             response.cookies.set(name, value, options)
           );
@@ -56,7 +63,9 @@ export async function proxy(request: NextRequest) {
   if (isStaffPortalPath(pathname) && !hasSupabaseUser && !hasPinCookie) {
     const loginUrl = new URL('/login', request.url);
     loginUrl.searchParams.set('next', pathname);
-    return NextResponse.redirect(loginUrl);
+    const redirectResponse = NextResponse.redirect(loginUrl);
+    redirectResponse.headers.set(CORRELATION_ID_HEADER, correlationId);
+    return redirectResponse;
   }
 
   return response;

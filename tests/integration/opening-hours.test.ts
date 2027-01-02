@@ -7,8 +7,8 @@ import { isRestaurantOpen } from '@/services/restaurants/opening-hours';
 const db = new PGlite();
 
 beforeAll(async () => {
-  const migration = await readFile('supabase/migrations/00008_reservations_waitlist.sql', 'utf8');
-  const [definition] = /CREATE FUNCTION public\.floor_within_hours[\s\S]*?\$\$;/.exec(migration)!;
+  const migration = await readFile('supabase/migrations/00045_opening_exceptions.sql', 'utf8');
+  const [definition] = /CREATE OR REPLACE FUNCTION public\.floor_within_hours[\s\S]*?\$\$;/.exec(migration)!;
   await db.exec(definition);
 }, 30_000);
 
@@ -35,7 +35,12 @@ it.each([
   ['Australia/Lord_Howe', '2026-04-03'],
   ['Australia/Lord_Howe', '2026-10-02'],
 ])('agrees with floor_within_hours in %s from %s', async (zone, from) => {
-  for (const hours of schedules) {
+  const nextDay = new Date(Date.parse(from) + 86400000).toISOString().slice(0, 10);
+  const overrides = [
+    { ...everyDay('18:00-03:00'), [nextDay]: 'closed' },
+    { ...everyDay('18:00-03:00'), [nextDay]: '09:30-15:00' },
+  ];
+  for (const hours of [...schedules, ...overrides]) {
     const { rows } = await db.query<{ at: Date; open: boolean }>(
       `SELECT at, floor_within_hours(at, 1, $1, $2::jsonb) AS open
        FROM generate_series($3::timestamptz, $3::timestamptz + interval '3 days', interval '30 minutes') AS at`,

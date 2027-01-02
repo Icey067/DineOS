@@ -4,6 +4,7 @@ import { requireSupabaseDb, unwrapList } from '@/lib/db';
 import { jsonError } from '@/lib/http/responses';
 import { PERMISSIONS } from '@/lib/permissions/rbac';
 import { mapOrder, mapOrderItem } from '@/lib/supabase/mappers';
+import { getRestaurantDateBounds } from '@/services/analytics';
 import type {
   DbOrderItemRow,
   DbOrderRow,
@@ -33,17 +34,9 @@ export async function GET(request: Request) {
     if (paymentStatus !== 'ALL') {
       query = query.eq('payment_status', paymentStatus);
     }
-    if (from) {
-      const fromDt = new Date(from);
-      if (!Number.isNaN(fromDt.getTime())) query = query.gte('created_at', fromDt.toISOString());
-    }
-    if (to) {
-      const toDt = new Date(to);
-      if (!Number.isNaN(toDt.getTime())) {
-        toDt.setHours(23, 59, 59, 999);
-        query = query.lte('created_at', toDt.toISOString());
-      }
-    }
+    const bounds = await getRestaurantDateBounds(actor.restaurantId, from, to);
+    if (bounds.fromIso) query = query.gte('created_at', bounds.fromIso);
+    if (bounds.toExclusiveIso) query = query.lt('created_at', bounds.toExclusiveIso);
 
     const orderRowsRaw = unwrapList(
       await query.order('created_at', { ascending: false }).limit(250).returns<DbOrderRow[]>(),

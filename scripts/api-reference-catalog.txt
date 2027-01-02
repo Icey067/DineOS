@@ -6,7 +6,7 @@ POST customer/games|Start a game|createGame|{game} (201)|Active dining session
 GET customer/games/[gameId]|Get game detail|gameId|game detail|Active dining session
 POST customer/games/[gameId]/move|Submit a game move|game-specific move; see game service|{game}|Active dining session
 POST customer/games/[gameId]/respond|Respond to an invitation|respondGame|{game}|Active dining session
-GET customer/menu|Browse menu|slug optional for public browsing|restaurant (with isOpen), categories, items, canOrder|Public or dining context
+GET customer/menu|Browse menu|slug optional for public browsing|restaurant (with isOpen and hoursException), categories, items, canOrder|Public or dining context
 GET customer/orders|List customer orders|cursor, limit (1–50, default 50) optional|orders, activeSessionId, nextCursor, hasMore|Customer or dining context
 POST customer/orders|Place a table order|placeOrder|{order} (201), 409 outside opening hours|Active dining session
 GET customer/orders/[orderId]|Get order detail|orderId|{order}|Customer or dining context
@@ -39,6 +39,7 @@ GET staff|List staff and invitations|—|staff workspace|auto
 POST staff|Invite staff|staffInvite|invitation result (201)|auto
 PATCH staff/[memberId]|Update staff member|staffUpdate|{member}|auto
 POST staff/[memberId]/pin|Set staff terminal PIN|setStaffPin|{ok}|auto
+GET staff/bookings/slots|Suggest available quarter-hour starts for a table|bookingSlots|{slots} in restaurant-local HH:MM|auto
 GET staff/bookings|List floor bookings|date, status optional|timezone, date, bookings|auto
 POST staff/bookings|Create floor booking or waitlist entry|booking request|{booking} (201)|auto
 PATCH staff/bookings/[bookingId]|Edit floor booking|booking request|{booking}|Staff: OWNER, MANAGER, WAITER · ORDERS_WAITER_UPDATE
@@ -55,6 +56,9 @@ GET admin/menu|List menu and categories|—|menu workspace|auto
 POST admin/menu|Create menu item|menuItem|{item} (201)|auto
 PATCH admin/menu/[itemId]|Update menu item|partial menuItem|{item}|auto
 DELETE admin/menu/[itemId]|Remove menu item|itemId|{item}|auto
+GET admin/menu/versions|List restaurant menu change history|itemId, limit optional|{entries}|auto
+GET admin/menu/[itemId]/versions|List menu item version history|itemId|itemId, currentUpdatedAt, latestVersionId, versions|auto
+POST admin/menu/[itemId]/versions|Restore a previous menu item version|menuVersionRestore|{item, restoredFromVersionId, restoredFromVersionNumber}|auto
 PATCH admin/menu/translations|Update menu translations|menuTranslationUpdate|{ok,id}|auto
 POST admin/menu/upload|Upload menu image|multipart file (up to 5 MB)|{id, url, cardUrl}|auto
 DELETE admin/menu/upload|Discard uploaded images that no dish uses|{imageIds: uuid[] (1–50)}|204, no content|auto
@@ -89,6 +93,7 @@ POST tables/[tableId]/regenerate-qr|Regenerate table QR|tableId|{table}|auto
 POST tables/[tableId]/revoke-qr|Revoke table QR|tableId|{table}|auto
 GET tables/[tableId]/qr|Download table QR|format=svg or png (default png)|SVG or PNG file|auto
 GET tables/qr-bundle|Download QR bundle|format=pdf or zip|PDF or ZIP file|auto
+PATCH restaurants/opening-exceptions|Save or remove one date override|openingException|{openingHours}|auto
 GET restaurants/settings|Read restaurant settings|—|{restaurant}|auto
 PATCH restaurants/settings|Update restaurant settings|restaurantSettings|{restaurant}|auto
 GET notifications|List current user notifications|—|{notifications}|Staff by default, or signed-in customer order updates with `?scope=customer`. Empty list without actor

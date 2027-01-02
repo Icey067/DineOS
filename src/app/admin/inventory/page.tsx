@@ -321,7 +321,7 @@ export default function AdminInventoryPage() {
         </div>
       </div>
 
-      <div className="flex gap-1.5 rounded-lg bg-[#f4f4f5] p-1 w-fit">
+      <div className="flex gap-1.5 rounded-lg bg-[#f4f4f5] p-1 w-fit" role="group" aria-label="Inventory views">
         {[
           { id: 'STOCK', label: `Ingredients (${ingredients.length})`, icon: Package },
           { id: 'RECIPES', label: `Recipes (${recipes.length})`, icon: BookOpen },
@@ -332,8 +332,9 @@ export default function AdminInventoryPage() {
             <button
               key={t.id}
               type="button"
+              aria-pressed={tab === t.id}
               onClick={() => setTab(t.id as typeof tab)}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium ${
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c2410c]/40 ${
                 tab === t.id ? 'bg-white text-[#171717] shadow-xs' : 'text-[#525252]'
               }`}
             >

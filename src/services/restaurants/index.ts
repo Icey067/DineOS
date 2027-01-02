@@ -4,9 +4,9 @@ import { requireSupabaseDb, unwrapData, unwrapMaybe, unwrapVoid } from '@/lib/db
 import { DomainError } from '@/lib/errors';
 import { encryptSecret } from '@/lib/security/crypto';
 import { mapRestaurant } from '@/lib/supabase/mappers';
-import { restaurantSettingsSchema } from '@/lib/validations/schemas';
-import { isRestaurantOpen } from '@/services/restaurants/opening-hours';
-import type { DbRestaurantRow } from '@/types/database';
+import { openingExceptionSchema, restaurantSettingsSchema } from '@/lib/validations/schemas';
+import { getOpeningStatus, isValidExceptionWindow } from '@/services/restaurants/opening-hours';
+import type { DbRestaurantRow, OpeningHoursConfig } from '@/types/database';
 
 export async function getRestaurantById(restaurantId: string) {
   const db = requireSupabaseDb();
@@ -60,8 +60,9 @@ export async function getPublicRestaurantBySlug(slug: string) {
     timezone: restaurant.timezone,
     languageConfig: restaurant.languageConfig,
     restaurantType: restaurant.restaurantType,
-    openingHours: restaurant.openingHours,
-    isOpen: isRestaurantOpen(restaurant.openingHours, restaurant.timezone),
+    openingHours: Object.fromEntries(Object.entries(restaurant.openingHours)
+      .filter(([key]) => !/^\d{4}-\d{2}-\d{2}$/.test(key))),
+    ...getOpeningStatus(restaurant.openingHours, restaurant.timezone),
     taxConfig: restaurant.taxConfig,
     orderingPreferences: restaurant.orderingPreferences,
     isActive: restaurant.isActive,
@@ -70,6 +71,29 @@ export async function getPublicRestaurantBySlug(slug: string) {
       allowOnline: restaurant.paymentConfig.allowOnline,
     },
   };
+}
+
+export async function updateOpeningException(
+  actor: ActiveMembershipContext,
+  rawInput: unknown,
+  ipAddress: string | null
+) {
+  const parsed = openingExceptionSchema.safeParse(rawInput);
+  if (!parsed.success) throw new DomainError(parsed.error.issues[0].message, 400);
+  const { date, timezone, previous, window } = parsed.data;
+  return unwrapData<OpeningHoursConfig>(
+    await requireSupabaseDb().rpc('rpc_update_opening_exception', {
+      p_restaurant_id: actor.restaurantId,
+      p_actor_member_id: actor.memberId,
+      p_actor_user_id: actor.userId,
+      p_date: date,
+      p_zone: timezone,
+      p_previous: previous,
+      p_window: window,
+      p_ip: ipAddress,
+    }),
+    'updateOpeningException'
+  );
 }
 
 export async function updateRestaurantSettings(
@@ -100,6 +124,14 @@ export async function updateRestaurantSettings(
   if (!currentRow) throw new DomainError('Restaurant not found', 404);
   const current = mapRestaurant(currentRow);
 
+  if (input.timezone !== current.timezone) {
+    for (const [date, window] of Object.entries(current.openingHours)) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(date) && !isValidExceptionWindow(date, window, input.timezone)) {
+        throw new DomainError(`Review the opening hours for ${date} before changing the timezone.`, 400);
+      }
+    }
+  }
+
   const encryptedSecret = input.paymentConfig.razorpayKeySecret?.trim()
     ? encryptSecret(input.paymentConfig.razorpayKeySecret.trim())
     : current.paymentConfig.razorpayKeySecretEncrypted ?? null;
@@ -113,7 +145,7 @@ export async function updateRestaurantSettings(
     ),
   };
 
-  const updatedRow = unwrapData<DbRestaurantRow>(
+  const updatedRow = unwrapMaybe<DbRestaurantRow>(
     await db
       .from('restaurants')
       .update({
@@ -127,6 +159,8 @@ export async function updateRestaurantSettings(
         timezone: input.timezone,
         restaurant_type: input.restaurantType,
         opening_hours: {
+          // A weekly settings save must preserve date exceptions from the database.
+          ...current.openingHours,
           mon: input.openingHours.mon ?? '09:00-23:00',
           tue: input.openingHours.tue ?? '09:00-23:00',
           wed: input.openingHours.wed ?? '09:00-23:00',
@@ -159,10 +193,12 @@ export async function updateRestaurantSettings(
         updated_at: new Date().toISOString(),
       })
       .eq('id', actor.restaurantId)
+      .eq('updated_at', current.updatedAt)
       .select('*')
-      .single<DbRestaurantRow>(),
+      .maybeSingle<DbRestaurantRow>(),
     'updateRestaurantSettings'
   );
+  if (!updatedRow) throw new DomainError('Settings changed. Reload and try again.', 409);
 
   unwrapVoid(
     await db.from('staff_audit_logs').insert({

@@ -13,6 +13,7 @@
     "test:a11y": "playwright test",
     "test:e2e": "playwright test --config=playwright.e2e.config.ts",
     "db:seed": "tsx src/db/seed.ts",
+    "backup:verify": "tsx --env-file-if-exists=.env.local scripts/backup-verify.ts",
     "docs:api": "tsx scripts/build-api-reference.ts",
     "docs:api:check": "tsx scripts/build-api-reference.ts --check"
   },

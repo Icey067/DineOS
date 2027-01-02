@@ -236,7 +236,7 @@ export default function InventoryWastagePage() {
             <button
               type="submit"
               disabled={submitting || ingredients.length === 0}
-              className="h-10 w-full rounded-lg bg-[#171717] px-4 text-sm font-medium text-white hover:bg-[#333] disabled:cursor-not-allowed disabled:opacity-50"
+              className="h-10 w-full rounded-lg bg-[#171717] px-4 text-sm font-medium text-white hover:bg-[#333] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c2410c]/40"
             >
               {submitting ? 'Recording…' : 'Record wastage'}
             </button>
@@ -284,7 +284,7 @@ export default function InventoryWastagePage() {
             </label>
             <button
               type="submit"
-              className="h-9 rounded-lg border border-[#171717]/15 px-3 text-xs font-medium text-[#171717] hover:bg-[#f4f4f5]"
+              className="h-9 rounded-lg border border-[#171717]/15 px-3 text-xs font-medium text-[#171717] hover:bg-[#f4f4f5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#c2410c]/40"
             >
               Apply range
             </button>
